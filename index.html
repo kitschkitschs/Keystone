@@ -1620,19 +1620,20 @@ function woSim(d) { const W = woIds(); let st = WKC.get('_wosim');
       const nat = ids.filter((id) => { if (done.includes(id) || st.q.includes(id)) return false; const tv = x >= T0 ? turnOn(id, x) : null; if (tv != null) return tv; return I(id).when && I(id).when.mode === 'every' && st.next[id] ? x >= st.next[id] : onDayBase(id, x); });
       const late = (id) => (x === T0 ? lateBy(id) : 0), picked = (id) => { const w = I(id).when || {}; return w.date === x || ((M.turnMove || {})[id] && turnOn(id, x) === true) ? 1 : 0; }; // a day I moved it to wins the day
       nat.sort((a, b) => (late(b) - late(a)) || (picked(b) - picked(a)));
-      const cand = st.q.filter((id) => !done.includes(id)).concat(nat); const miss = (id) => isMissed(id, x); // a carried one I ticked is done: it leaves the queue, never comes back the next day (the owner, 2026-11-27)
+      const held = st.q.filter((id) => !done.includes(id) && x >= T0 && turnOn(id, x) === false); // owed, but this turn was moved to a later day: it waits for that day (2026-11-28)
+      const cand = st.q.filter((id) => !done.includes(id) && !held.includes(id)).concat(nat); const miss = (id) => isMissed(id, x); // a carried one I ticked is done: it leaves the queue, never comes back the next day (the owner, 2026-11-27)
       const rcv = typeof recOf === 'function' ? recOf(x) : null;
       if (rcv && !isBad(x)) { const keep2 = [], on = done.slice(); // a recovery day: each workout as I picked it, kept, skipped or moved on (the owner, 2026-11-26)
         cand.forEach((id) => { const w = I(id).when || {}, m = recPick(rcv, id), nx = () => { if (w.mode === 'every') st.next[id] = addDays(x, Math.max(1, w.n || 1)); };
           if (m === 'keep' && !on.length && !miss(id)) { on.push(id); nx(); return; }
           if (m === 'skip' && w.mode !== 'once') { nx(); return; } keep2.push(id); });
-        st.q = keep2; st.on[x] = new Set(on); st.x = addDays(x, 1); continue; }
+        st.q = keep2.concat(held); st.on[x] = new Set(on); st.x = addDays(x, 1); continue; }
       const on = done.slice(); const keep = [];
       cand.forEach((id) => { if (miss(id)) { const m = (I(id).when || {}).mode; if (m === 'once' || m === 'every') keep.push(id); return; } // a missed one I'd still owe comes back the next day
         if (!on.length) { on.push(id); return; } keep.push(id); }); // one a day: the rest move on to the next day
       const bad = isBad(x); const shown = on.filter((id) => !done.includes(id));
       // a bad day shows what it moved on (Rescheduled), but the workout still waits for the next normal day, first in line
-      st.q = bad ? shown.concat(keep) : keep;
+      st.q = (bad ? shown.concat(keep) : keep).concat(held);
       if (!bad) shown.forEach((id) => { const w = I(id).when || {}; if (w.mode === 'every') st.next[id] = addDays(x, Math.max(1, w.n || 1)); });
       done.forEach((id) => { const w = I(id).when || {}; if (w.mode === 'every') st.next[id] = addDays(x, Math.max(1, w.n || 1)); });
       st.on[x] = new Set(on); st.x = addDays(x, 1); } }
