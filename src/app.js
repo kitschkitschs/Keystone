@@ -591,7 +591,7 @@ function linkPass(d) { const L0 = M.log[d] = M.log[d] || {};
   Object.keys(L0).filter((k) => k.startsWith('ln:')).forEach((k) => { const t = k.slice(3), src = L0[k]; if (!I(src) || !(I(src).links || []).includes(t) || !linkDone(src, d)) { delete L0[k]; delete L0[t]; } });
   Object.keys(M.items).forEach((id) => { const ls = I(id).links; if (!ls || !ls.length || !linkDone(id, d)) return; ls.forEach((t) => { if (!I(t) || t === id || L0[t] != null) return; L0[t] = linkVal(t); L0['ln:' + t] = id; }); });
   if (!Object.keys(L0).length) delete M.log[d]; }
-function change(fn, msg, canUndo = true) { freezePast(); const before = JSON.stringify(M); if (HIST.last == null) HIST.last = before; HIST.t = 0; fn(); try { mSync(); } catch (_) {} keepToday(); try { linkPass(T0); if (S.day && S.day < T0) linkPass(S.day); } catch (_) {} try { snapDay(T0); if (S.day && S.day < T0 && S.area === 'plan') snapDay(S.day); } catch (_) {} save(); HIST.t = 0; render(); } // no pop-up when I tick or save (2026-11-10); undo history is kept by save()
+function change(fn, msg, canUndo = true) { freezePast(); const before = JSON.stringify(M); if (HIST.last == null) HIST.last = before; HIST.t = 0; let m0 = null; try { m0 = morningId() && isDone(morningId(), T0); } catch (_) {} fn(); try { mSync(m0); } catch (_) {} keepToday(); try { linkPass(T0); if (S.day && S.day < T0) linkPass(S.day); } catch (_) {} try { snapDay(T0); if (S.day && S.day < T0 && S.area === 'plan') snapDay(S.day); } catch (_) {} save(); HIST.t = 0; render(); } // no pop-up when I tick or save (2026-11-10); undo history is kept by save()
 function dayTick() { const t = appDay(); if (t === T0) return; const old = T0; T0 = t; try { halfRoll(M); seenDay(); save(); } catch (_) {} setTimeout(skipCheck, 600); if (S.day === old) S.day = t; if (S.sday === old) S.sday = t; if (S.monthOf === old.slice(0, 7)) S.monthOf = t.slice(0, 7); S.dayComp = null; render(); }
 setInterval(dayTick, 30000); document.addEventListener('visibilitychange', () => { if (!document.hidden) dayTick(); }); window.addEventListener('focus', dayTick);
 // every change is a step (2026-11-12: undo several steps, then redo): save() compares with the last state it saw; changes
@@ -954,8 +954,8 @@ const morningId = (d = T0) => { const b = blockIds()[0]; const rs = ((G(b) || {}
 // Items with a set time, breaks, appointments and hand-moved items stay where they are and the rest goes around them.
 // the morning routine moves the day however it gets done: ticked as a whole, or step by step (its last step, a check-in
 // in it); unticking a step takes the move back (the owner, 2026-11-28: nothing moved with the slow morning routine)
-function mSync() { const mid = morningId(); if (!mid) return; const mt = M.mTick = M.mTick || {}; const done = isDone(mid, T0);
-  if (done && mt[T0] == null) { const n = new Date(); let m = n.getHours() * 60 + n.getMinutes(); if (m < DAY_H * 60) m += 1440; mt[T0] = m; }
+function mSync(was) { const mid = morningId(); if (!mid) return; const mt = M.mTick = M.mTick || {}; const done = isDone(mid, T0);
+  if (done && !was && mt[T0] == null) { /* only when it gets done right now, so one done earlier never jumps to the current time */ const n = new Date(); let m = n.getHours() * 60 + n.getMinutes(); if (m < DAY_H * 60) m += 1440; mt[T0] = m; }
   else if (!done && mt[T0] != null) delete mt[T0]; }
 function mShift(out, d, fixedL) { const at = ((M.mTick || {})[d]); const mid = morningId(d); if (at == null || !mid) return; const m0 = out.find((o) => o.id === mid && !o.two && !o.cont); if (!m0) return;
   const BI = blockIds(); const st = (b) => hm(G(b).start), en = (b) => hm(G(b).end); const last = BI[BI.length - 1];
