@@ -2092,7 +2092,7 @@ function itemRow(id, list, d) {
     return `<div data-ref="${id}"><div class="row">${grip()}${tickCircle(id, d, live)}
       <button class="lbl" data-a="ropen" data-ref="${id}" aria-expanded="${!!open}" style="display:flex;align-items:center;gap:10px">${S.edit ? `<span style="flex:1">${nm(id, it.name)}</span>` : `<span style="flex:1">${inm(it)}<span class="sub where">${esc(whereOf(id) || 'Routine')}</span>${tdur(it)}</span>`}${S.edit ? '' : `${fold(open)}`}</button>${tail(id, list)}</div>
       ${open ? `<div class="steps" data-list="s:${id}">${steps.map((s) => I(s).type === 'checkin' ? ciStepRow(s, id, d, live) : `<div class="row" data-ref="${s}">${grip()}${live && !S.edit ? `<button class="tickbtn" data-a="step" data-ref="${s}" data-v="${id}" aria-label="Tick ${esc(tnm(s))}"><span class="circ ${sVal(id, s, d) ? 'done' : ''}${pOpt(id, s).optional ? ' opt' : ''}" style="--c:${colorOf(isLinkPart(s) ? s : id)}"></span></button>` : `<span class="circ ${sVal(id, s, d) ? 'done' : ''}${pOpt(id, s).optional ? ' opt' : ''}" style="--c:${colorOf(isLinkPart(s) ? s : id)}"></span>`}<span class="lbl">${nm(s, I(s).name)}${S.edit && stepNote(s, id) && !(S.area === 'plan' && S.page === 'today') ? `<span class="sub">${esc(stepNote(s, id))}</span>` : ''}</span>${tail(s, 's:' + id, { gear: false })}</div>`).join('')}
-        ${S.edit ? `<button class="addrow" data-a="addstep" data-ref="${id}"><span class="plus">+</span>Add step</button>` : ''}</div>` : ''}</div>`;
+        ${S.edit ? `<button class="addrow" data-a="addstep" data-ref="${id}"><span class="plus">+</span>Add step</button>` : ''}${live && !S.edit ? mTickUI(id, d).replace('class="fld"', 'class="fld" style="margin:8px 0 4px 34px"') : ''}</div>` : ''}</div>`;
   }
   return `<div class="row" data-ref="${id}">${grip()}${tickCircle(id, d, live)}<span class="lbl">${S.edit ? nm(id, it.name) + '' : `<button data-a="${live ? 'sched' : 'peek'}" data-ref="${id}" data-d="${d}" style="width:100%;text-align:left">${inm(it)}${onToday && whereOf(id) ? `<span class="sub where">${esc(whereOf(id))}</span>` : ''}${tdur(it)}</button>`}${sub ? `<span class="sub">${esc(sub)}</span>` : ''}</span>${tail(id, list)}</div>`; // estimate on the right (2026-11-04)
 }
@@ -2211,7 +2211,7 @@ function renderToday() {
   if (live && !S.edit) {
     const doneIds = DL.flatMap((x) => x.items.concat(x.appts || []).filter((id) => !(I(id) && I(id).brk) /* breaks never list here (the owner, 2026-11-25) */ && instDone(id, d, (x.appts || []).includes(id) ? null : instK(x.b, id))).map((id) => ({ id, b: x.b, k: isMulti(id) ? instK(x.b, id) : null }))).concat(bad ? badList().filter((id) => isDone(id, d)).map((id) => ({ id, b: 'g-bad' })).concat(badMoved(d).filter((o) => isDone(o.id, d))) : []).filter((o, i, A) => A.findIndex((z) => z.id === o.id && z.k == o.k) === i);
     if (doneIds.length) h += `<div class="donebox"><button class="donebtn" data-a="showdone">${fold(S.showDone)} Done today · ${doneIds.length}</button>
-      ${S.showDone ? doneIds.map(({ id, k }) => `<button class="drow" data-a="tick" data-ref="${id}"${k != null ? ` data-k="${k}"` : ''} aria-label="${esc(tnm(id))}, done. Tap to change"><span class="circ ${String(val(d, id) || '').startsWith('much') ? 'much' : 'done'}" style="--c:${colorOf(id)}"></span><span>${inm(id)}${String(val(d, id) || '').startsWith('much') ? ' · too much' : ''}</span></button>`).join('') : ''}</div>`;
+      ${S.showDone ? doneIds.map(({ id, k }) => `<button class="drow" data-a="tick" data-ref="${id}"${k != null ? ` data-k="${k}"` : ''} aria-label="${esc(tnm(id))}, done. Tap to change"><span class="circ ${String(val(d, id) || '').startsWith('much') ? 'much' : 'done'}" style="--c:${colorOf(id)}"></span><span>${inm(id)}${String(val(d, id) || '').startsWith('much') ? ' · too much' : ''}</span></button>${k == null && I(id).type === 'routine' ? mTickUI(id, d).replace('class="fld"', 'class="fld" style="margin:2px 0 10px 34px"') : ''}`).join('') : ''}</div>`;
     const mis = missedOn(d).filter((id) => !I(id).brk);
     if (mis.length) h += `<div class="donebox"><button class="donebtn" data-a="showmissed">${fold(S.showMissed)} Missed · ${mis.length}</button>
       ${S.showMissed ? mis.map((id) => `<button class="drow" data-a="unmiss" data-ref="${id}" data-d="${d}" aria-label="${esc(tnm(id))}, missed. Tap to put it back"><span class="circ missed" aria-hidden="true">–</span><span style="flex:1">${inm(id)}</span><span class="cnt">Put back</span></button>`).join('') : ''}</div>`;
@@ -2295,6 +2295,10 @@ const morningId = (d = T0) => { const b = blockIds()[0]; const rs = ((G(b) || {}
 function mSync(was) { const mid = morningId(); if (!mid) return; const mt = M.mTick = M.mTick || {}; const done = isDone(mid, T0);
   if (done && !was && mt[T0] == null) { /* only when it gets done right now, so one done earlier never jumps to the current time */ const n = new Date(); let m = n.getHours() * 60 + n.getMinutes(); if (m < DAY_H * 60) m += 1440; mt[T0] = m; }
   else if (!done && mt[T0] != null) delete mt[T0]; }
+// I can set when I really finished the morning routine, even after ticking it, in case I forgot to tick it before getting
+// on with my day (the owner, 2026-11-29); the day after it moves with that time
+const mTickUI = (id, d) => { if (d !== T0 || id !== morningId(d) || !isDone(id, d)) return ''; const at = (M.mTick || {})[d];
+  return `<div class="fld"><span class="mono">Finished at</span><input class="inp" type="time" data-mtick="1" value="${at == null ? '' : fmtHM(at % 1440)}" aria-label="When I finished it" style="max-width:9em"><p class="note" style="margin:6px 0 0;font-size:12.5px;color:var(--quiet)">My day after it moves with this time.</p></div>`; };
 function mShift(out, d, fixedL) { const at = ((M.mTick || {})[d]); const mid = morningId(d); if (at == null || !mid) return; const m0 = out.find((o) => o.id === mid && !o.two && !o.cont); if (!m0) return;
   const BI = blockIds(); const st = (b) => hm(G(b).start), en = (b) => hm(G(b).end); const last = BI[BI.length - 1];
   const blockAt = (m) => BI.find((b) => st(b) <= m && m < en(b)) || BI.filter((b) => st(b) <= m).pop() || BI[0];
@@ -2720,7 +2724,7 @@ function sheetBody() {
       if (it.type === 'routine') lines.push(['Steps', rSteps(s.ref, d).map((x) => (sVal(s.ref, x, d) ? '✓ ' : stepMissed(x, d, s.ref) ? '✕ ' : '') + I(x).name + (I(x).optional ? ' (optional)' : '')).join(', ')]); }
     if (it.note) lines.push(['Note', it.note]);
     lines.push(['Status', done ? (String(val(d, s.ref)).startsWith('much') ? 'Too much' : 'Done') : d < T0 ? 'Not done' : d === T0 ? 'Not done yet' : 'Coming up']);
-    return `<dl class="peek">${lines.map(([k, v]) => `<dt class="mono">${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>${it.brk && d >= T0 ? brkDayUI(s.ref, d) : ''}
+    return `<dl class="peek">${lines.map(([k, v]) => `<dt class="mono">${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>${it.brk && d >= T0 ? brkDayUI(s.ref, d) : ''}${it.type === 'routine' ? mTickUI(s.ref, d) : ''}
       <div class="btns">${d === T0 && it.type !== 'checkin' && it.type !== 'routine' ? `<button class="btn dark" data-a="peektick">${it.type === 'slot' ? 'Open ' + (it.opens === 'study' ? 'Study' : it.opens === 'training' ? 'Training' : it.opens === 'hobbies' ? 'Hobbies' : 'Chores') : done ? 'Untick' : 'Tick as done'}</button>` : ''}${it.brk && d >= T0 && !frozenOf(d) ? `<button class="btn" data-a="brkoff" data-ref="${s.ref}" data-d="${d}">${d === T0 ? 'Remove today only' : 'Remove on this day only'}</button>` : ''}${d <= T0 && !done && it.type !== 'checkin' && !it.brk ? `<button class="btn" data-a="miss" data-ref="${s.ref}" data-d="${d}">Missed</button>` : ''}<button class="btn" data-a="peekedit">Edit</button></div>`; }
   if (s.kind === 'add') {
     // Add or log, redone (2026-11-08): compact, everything in reach. Always on top: a feeling, plan items, notebook items.
@@ -4324,6 +4328,8 @@ async function addPhoto(file, into, nth, many) {
 const nowHM = () => { const n = new Date(); return pad(n.getHours()) + ':' + pad(n.getMinutes()); };
 function xcapture() { document.querySelectorAll('[data-xname]').forEach((el) => { const x = mealPlan().extras.find((e) => e.id === el.dataset.xname); if (x && el.value.trim()) x.name = el.value.trim(); }); }
 document.addEventListener('change', (e) => { if (e.target.dataset && e.target.dataset.xname) { xcapture(); save(); return; }
+  if (e.target.dataset && e.target.dataset.mtick) { const v = e.target.value; let m = hm(v); if (m != null && m < DAY_H * 60) m += 1440;
+    change(() => { const mt = M.mTick = M.mTick || {}; if (m == null) delete mt[T0]; else mt[T0] = m; }, v ? 'Morning routine finished at ' + v : null); if (S.sheet) renderLayer(); return; }
   // an appointment lasts an hour unless I say otherwise: picking the start fills in the end (2026-11-14)
   if (e.target.id === 'dtime' && document.getElementById('dend')) { const en = document.getElementById('dend'); const st = e.target.value; if (st && (!en.value || hm(en.value) <= hm(st))) en.value = fmtHM((hm(st) + 60) % 1440); }
   const ds = e.target.dataset || {};
