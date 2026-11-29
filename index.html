@@ -3427,6 +3427,12 @@ document.addEventListener('pointerup', (e) => { if (!sd) return; const x = sd; s
   // an item with a set time (or an appointment): its new time snaps to the nearest edge on that day, the end of the item
   // before it, the start of the item after it or a block's start, so things can be blocked together (the owner, 2026-11-13)
   const o0 = placeDay(x.from).find((o) => o.id === x.id) || {};
+  // the morning routine, once done, moves by its finish time: it lands where I drop it and the day after it follows
+  // (the owner, 2026-11-29: the items jumped and the routine stayed put)
+  if (!S.edit && day === T0 && day === x.from && x.id === morningId(day) && isDone(x.id, day)) {
+    const len = placeDay(day).filter((o) => o.id === x.id && !o.two).reduce((n, o) => n + (o.b - o.a), 0) || it.dur || 30;
+    const tm = minuteAt((top - cr.top) / x.sc); const a = Math.round(tm / 15) * 15; const end = a + len;
+    change(() => { const mt = M.mTick = M.mTick || {}; mt[day] = end; const dT = (M.dayTime || {})[day]; if (dT) delete dT[x.id]; }, 'Morning routine finished at ' + fmtHM(end % 1440)); return; }
   // moving on one day (the owner, 2026-11-24): it lands on the nearest quarter hour, or snaps right behind or in front of an
   // item when dropped close to its edge; dropped onto other items, it takes that spot and they make room behind it
   if (day === x.from && !o0.appt && it.type !== 'checkin') {
