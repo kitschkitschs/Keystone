@@ -67,9 +67,9 @@ function hostAction(act) {
 // The sender (worker/ in the repo) runs on Cloudflare. It only ever gets times and days, never the words.
 // At each time it sends this phone an empty ping; sw.js then shows the reminders that are due from the list kept here.
 const REM_SENDER = 'https://keystone-reminders.lilworkerguy.workers.dev';
-const remLive = () => remList().filter((r) => r.on && !r.sample && r.time && (r.rep === 'once' ? (r.date || '') >= T0 : (r.days || []).length));
+const remLive = () => remList().filter((r) => r.on && !r.sample && r.time && (remAp(r) ? remApDays(r).length : r.rep === 'once' ? (r.date || '') >= T0 : (r.days || []).length));
 // what the service worker reads: the words too, and whether the linked item is already done today
-function remDigest() { return remLive().map((r) => { const o = { id: r.id, text: r.text || 'Reminder', time: r.time }; if (r.rep === 'once') o.date = r.date; else o.days = r.days; if (r.item && I(r.item) && isDone(r.item, T0)) o.skip = T0; return o; }); }
+function remDigest() { return remLive().flatMap((r) => { if (remAp(r)) { const t = remApTime(r); return remApDays(r).map((d) => { const o = { id: r.id, text: r.text || 'Reminder', time: t, date: d }; if (d === T0 && isDone(r.item, T0)) o.skip = T0; return o; }); } const o = { id: r.id, text: r.text || 'Reminder', time: r.time }; if (r.rep === 'once') o.date = r.date; else o.days = r.days; if (r.item && I(r.item) && isDone(r.item, T0)) o.skip = T0; return o; }); }
 // what the sender gets: the same without ids or words
 const remSlots = () => remDigest().map((r) => { const o = { time: r.time }; if (r.date) o.date = r.date; else o.days = r.days; if (r.skip) o.skip = r.skip; return o; });
 const remCan = () => HOSTED && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;

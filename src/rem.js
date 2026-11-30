@@ -6,6 +6,8 @@ function remMigrate(m) {
   m.reminders = Array.isArray(m.reminders) ? m.reminders : []; m.pages = m.pages || {}; m.settings = m.settings || {};
   if (!m.pages.rem) m.pages.rem = { name: 'Reminders', color: '#D9AE72' };
   const pl = m.areas && m.areas.plan; if (pl && !pl.pages.includes('rem')) pl.pages.push('rem');
+  // reminders already on a plan keep their distance from its start (2026-11-30)
+  m.reminders.forEach((r) => { const it = r.item && m.items && m.items[r.item]; if (it && it.type === 'appt' && r.off == null && it.time && r.time) r.off = hm(r.time) - hm(it.time); });
   if (m.example && !m.settings.rem1) { m.settings.rem1 = true; const T = (n) => addDays(T0, n);
     m.reminders.push({ id: 'rm-ex1', text: 'Take my medication', time: '08:30', rep: 'days', days: [0, 1, 2, 3, 4, 5, 6], on: true, sample: true },
       { id: 'rm-ex2', text: 'Water the plants', time: '18:00', rep: 'days', days: [2, 6], on: true, sample: true },
@@ -14,16 +16,23 @@ function remMigrate(m) {
 }
 const remList = () => (M.reminders = M.reminders || []);
 const remDow = (d) => (parse(d).getDay() + 6) % 7;
-const remOn = (r, d) => r.rep === 'once' ? r.date === d : (r.days || []).includes(remDow(d));
+// A REMINDER ON A PLAN follows the plan (the owner, 2026-11-30: a Plans reminder didn't go off). It used to copy the plan's first
+// date once, so a repeating plan's reminder sat on a day long gone and never rang. Now it rings on every day the plan happens, at
+// the same distance from the plan's start (r.off minutes), and moves along when I move the plan.
+const remAp = (r) => { const it = r && r.item && I(r.item); return it && it.type === 'appt' ? r.item : null; };
+const remApRep = (id) => { const it = I(id); return !!(it && ((it.when && it.when.mode && it.when.mode !== 'once') || it.rep)); };
+const remApTime = (r) => { const ap = remAp(r), it = ap && I(ap); if (!it || r.off == null || !it.time) return r.time; return fmtHM(Math.max(0, Math.min(1439, hm(it.time) + r.off))); };
+const remApDays = (r, n) => { const ap = remAp(r); const out = []; for (let k = 0; k < (n || 14) && out.length < 8; k++) { const d = addDays(T0, k); if (occurs(ap, d)) out.push(d); } return out; };
+const remOn = (r, d) => remAp(r) ? occurs(remAp(r), d) : r.rep === 'once' ? r.date === d : (r.days || []).includes(remDow(d));
 const remDays = (r) => { const D = r.days || []; if (D.length === 7) return 'Every day'; if (D.join() === '0,1,2,3,4') return 'Weekdays'; if (D.join() === '5,6') return 'Weekends'; return D.map((i) => WD[i]).join(', ') || 'No days'; };
-const remWhen = (r) => r.rep === 'once' ? (r.date ? relDay(r.date) : 'No date') + ' · ' + (r.time || '') : remDays(r) + ' · ' + (r.time || '');
+const remWhen = (r) => remAp(r) ? (remApRep(remAp(r)) ? apRepText(I(remAp(r))) : relDay(I(remAp(r)).date)) + ' · ' + remApTime(r) : r.rep === 'once' ? (r.date ? relDay(r.date) : 'No date') + ' · ' + (r.time || '') : remDays(r) + ' · ' + (r.time || '');
 function remRow(r) { const it = r.item && I(r.item);
   return `<div class="row${r.on ? '' : ' past'}"><span class="circ" style="--c:var(--faint)"></span><button class="lbl" data-a="remopen" data-ref="${r.id}" style="text-align:left">${esc(r.text || 'Reminder')}<span class="sub">${esc(remWhen(r))}${it ? ' · if ' + esc(it.name) + ' isn’t done' : ''}</span></button><button class="swt" role="switch" aria-checked="${!!r.on}" data-a="remtog" data-ref="${r.id}" aria-label="${esc(r.text)} on"></button></div>`; }
 function renderRem() {
   const R = remList(); const byT = (a, b) => (a.time || '').localeCompare(b.time || '');
   const today = R.filter((r) => remOn(r, T0)).sort(byT);
-  const rep = R.filter((r) => r.rep !== 'once' && !remOn(r, T0)).sort(byT);
-  const later = R.filter((r) => r.rep === 'once' && r.date > T0).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+  const rep = R.filter((r) => !remOn(r, T0) && (remAp(r) ? remApRep(remAp(r)) : r.rep !== 'once')).sort(byT);
+  const later = R.filter((r) => !remOn(r, T0) && (remAp(r) ? !remApRep(remAp(r)) && (I(remAp(r)).date || '') > T0 : r.rep === 'once' && r.date > T0)).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
   const sec = (t, xs) => xs.length ? lcard('rm:' + t, t, xs.length, xs.map(remRow).join('')) : '';
   const tools = `<div class="ptools"><button class="fbtn" data-a="remnew" aria-label="New reminder">${icon('plus', 18)}</button><button class="fbtn" data-a="remsetup" aria-label="Notification settings" aria-pressed="${!!S.remSet}">${icon('bell-ring', 18)}</button></div>`;
   return tools + (S.remSet ? remSetup() : '') + (sec('Today', today) + sec('Repeat', rep) + sec('Later', later) || '<p class="empty">No reminders.</p>');
@@ -35,9 +44,9 @@ function remSetup() { const st = M.settings.remSync || {}; let perm = 'Not avail
 function remSheet(s) { const D = s.draft; const ch = (act, v, l, on) => `<button class="chip" data-a="${act}" data-v="${v}" aria-pressed="${on}">${l}</button>`;
   return `<div class="fld"><span class="mono">Remind me to</span><input class="inp" id="remtext" value="${esc(D.text || '')}" autocomplete="off" ${s.isNew ? 'data-autofocus' : ''}></div>
     <div class="fld"><span class="mono">At</span><input class="inp" type="time" id="remtime" value="${esc(D.time || '09:00')}"></div>
-    <div class="fld"><span class="mono">When</span><div class="chips">${ch('remrep', 'once', 'Once', D.rep === 'once')}${ch('remrep', 'days', 'Repeat', D.rep !== 'once')}</div></div>
+    ${remAp(D) ? `<p class="note" style="font-size:12.5px;color:var(--quiet)">On every day of ${esc(I(D.item).name)}: ${esc(remApRep(D.item) ? apRepText(I(D.item)) : fmtDate(I(D.item).date))}. It moves with the plan.</p>` : `<div class="fld"><span class="mono">When</span><div class="chips">${ch('remrep', 'once', 'Once', D.rep === 'once')}${ch('remrep', 'days', 'Repeat', D.rep !== 'once')}</div></div>
     ${D.rep === 'once' ? `<div class="fld"><span class="mono">Day</span><input class="inp" type="date" id="remdate" value="${esc(D.date || T0)}"></div>`
-      : `<div class="fld"><span class="mono">Days</span><div class="chips">${WD.map((w, i) => ch('remday', i, w, (D.days || []).includes(i))).join('')}</div></div>`}
+      : `<div class="fld"><span class="mono">Days</span><div class="chips">${WD.map((w, i) => ch('remday', i, w, (D.days || []).includes(i))).join('')}</div></div>`}`}
     <div class="fld"><span class="mono">Only if this isn’t done yet</span><button class="inp pickin" data-a="remitem"><span>${D.item && I(D.item) ? inm(D.item) : 'Always'}</span>${icon('chevron-down', 16)}</button></div>
     ${s.isNew ? '' : `<button class="btn soft" style="width:100%;margin-top:8px;color:#B5503E" data-a="remdel" data-ref="${s.ref}">Delete this reminder</button>`}`; }
 function remCapture() { const s = S.sheet; if (!s || s.kind !== 'rem') return; const g = (id) => (document.getElementById(id) || {}).value;
@@ -57,7 +66,7 @@ function remAction(act, a, ref, v) {
     case 'remrep': remCapture(); S.sheet.draft.rep = v; renderLayer(); return true;
     case 'remday': { remCapture(); const D = S.sheet.draft.days = (S.sheet.draft.days || []).slice(); const i = D.indexOf(+v); if (i >= 0) D.splice(i, 1); else D.push(+v); D.sort(); renderLayer(); return true; }
     case 'remsave': { remCapture(); const s = S.sheet; const D = s.draft; if (!D.text) { flash('Write the reminder first'); return true; } if (D.rep !== 'once' && !(D.days || []).length) { flash('Pick at least one day'); return true; }
-      const clean = { text: D.text, time: D.time, rep: D.rep, on: D.on !== false }; if (D.rep === 'once') clean.date = D.date; else clean.days = D.days; if (D.item) clean.item = D.item;
+      const clean = { text: D.text, time: D.time, rep: D.rep, on: D.on !== false }; { const ap = D.item && I(D.item); if (ap && ap.type === 'appt' && ap.time) clean.off = hm(D.time) - hm(ap.time); } if (D.rep === 'once') clean.date = D.date; else clean.days = D.days; if (D.item) clean.item = D.item;
       remChange(() => { if (s.isNew) remList().push(Object.assign({ id: uid('rm') }, clean)); else { const r = remList().find((x) => x.id === s.ref); if (r) { ['date', 'days', 'item'].forEach((k) => delete r[k]); Object.assign(r, clean); } } }); closeSheet(); return true; }
     case 'remdel': { S.sheet = S.sheet && S.sheet.back || null; remChange(() => { M.reminders = remList().filter((x) => x.id !== ref); }); return true; }
     case 'remtog': { const r = remList().find((x) => x.id === ref); if (r) remChange(() => { r.on = !r.on; }); return true; }
@@ -71,7 +80,7 @@ function remAction(act, a, ref, v) {
 function remField(id) { const R = remList().filter((r) => r.item === id);
   return `<div class="fld"><span class="mono">Reminders</span>${R.length ? `<div class="list">${R.map(remRow).join('')}</div>` : ''}<div class="chips"><button class="chip addchip" data-a="remnew" data-v="${id}"><span class="plus" aria-hidden="true">+</span>Add a reminder</button></div></div>`; }
 // a little bell after the name of every item with an active reminder, wherever the item shows (2026-11-10)
-const remActive = () => new Set(remList().filter((r) => r.on && r.item && (r.rep !== 'once' || (r.date || '') >= T0)).map((r) => r.item));
+const remActive = () => new Set(remList().filter((r) => r.on && r.item && (remAp(r) ? remApDays(r, 400).length : r.rep !== 'once' || (r.date || '') >= T0)).map((r) => r.item));
 let remBellT = 0;
 function remBells() { remBellT = 0; const A = remActive(); const root = document.getElementById('phone') || document.body;
   root.querySelectorAll('.rbell').forEach((b) => { const h = b.closest('[data-ref],[data-appt]'); const id = h && (h.dataset.ref || h.dataset.appt); if (!A.has(id) || S.edit) b.remove(); });

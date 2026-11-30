@@ -9,8 +9,8 @@ const dayDotHtml = (k, big) => `<i class="dd" style="width:${big ? DOT_LG : DOT_
 // ---------- calendar settings (2026-11-06): one menu in edit mode for every calendar ----------
 // Each calendar picks which lines and condition lines it shows.
 const CAL_LIST = [['plan', 'Today'], ['sched', 'Schedule'], ['train', 'Training'], ['food', 'Meal plan']];
-const CAL_DOTS = [['appts', 'Plans', 'Coming days, in the category colour'], ['dl', 'Study deadlines', 'Coming days'], ['study', 'Studies', 'Days I studied, one line per subject'], ['home', 'Home', 'Chores, homemaking and cooking done, or one-offs planned'], ['tmv', 'Movement', 'Planned, not yet done'], ['two', 'Workouts', 'All workouts planned, not yet done'], ['twg', 'Workouts for the Workout item', 'Only the ones that take the generic Workout item\'s place'], ['trc', 'Recovery workouts', 'Planned, not yet done'], ['tex', 'Expedition training', 'Planned, not yet done'], ['extras', 'Meal-plan extras', 'Days with an extra switched on']];
-const CAL_DEF = { plan: { appts: 1, dl: 1, gen: 1, fit: 1, away: 1, twg: 1 }, sched: { appts: 1, dl: 1, away: 1, twg: 1 }, train: { tmv: 1, two: 1, trc: 1, tex: 1, fit: 1, away: 1 }, food: { extras: 1, away: 1 } };
+const CAL_DOTS = [['appts', 'Plans', 'Coming days, in the category colour'], ['dl', 'Study deadlines', 'Coming days'], ['study', 'Studies', 'Days I studied, one line per subject'], ['home', 'Home', 'Chores, homemaking and cooking done, or one-offs planned'], ['tmv', 'Movement', 'Planned, not yet done'], ['two', 'Workouts', 'All workouts planned, not yet done'], ['twg', 'Workouts for the Workout item', 'Only the ones that take the generic Workout item\'s place'], ['tex', 'Expedition training', 'Planned, not yet done'], ['extras', 'Meal-plan extras', 'Days with an extra switched on']];
+const CAL_DEF = { plan: { appts: 1, dl: 1, gen: 1, fit: 1, away: 1, twg: 1 }, sched: { appts: 1, dl: 1, away: 1, twg: 1 }, train: { tmv: 1, two: 1, tex: 1, fit: 1, away: 1 }, food: { extras: 1, away: 1 } };
 const calOn = (k, f) => { const o = ((M.settings || {}).calShow || {})[k] || {}; return f in o ? !!o[f] : !!(CAL_DEF[k] || {})[f]; };
 function calDots(k, d) { const out = [];
   if (calOn(k, 'appts') && d > T0) [...new Set(apptsOn(d).map((id) => catOf(id)))].forEach((c) => G(c) && out.push(G(c).color));
@@ -25,7 +25,6 @@ function calDots(k, d) { const out = [];
     const plan = (x) => onDay(x, d) && !isDone(x, d); const wos = w ? kidsOf(w).filter((x) => !I(x).recov) : [];
     if (calOn(k, 'two') && !recOf(d) && wos.some(plan)) out.push(G(w).color || '#3FAFA6');
     else if (calOn(k, 'twg') && !recOf(d) && [...woIds()].some((x) => !I(x).recov && plan(x))) out.push(G(w).color || '#3FAFA6');
-    if (calOn(k, 'trc') && trainCats().flatMap(kidsOf).some((x) => I(x).recov && plan(x))) out.push(recCol());
     if (calOn(k, 'tex') && e && due(e)) out.push(G(e).color || '#6FA24A'); }
   if (calOn(k, 'extras')) dayExtras(d).forEach((x) => out.push(xcol(x)));
   return out.slice(0, 4); } // up to four short lines beside the date, stacked from the top (2026-11-23)

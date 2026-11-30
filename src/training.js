@@ -23,6 +23,9 @@ function tMigrate(m) {
         if (k === 'tr-gentle' && !used) { Object.values(m.groups).forEach((x) => { x.kids = (x.kids || []).filter((y) => y !== k); }); delete m.items[k]; return; }
         if (mv && m.groups[mv] && !m.groups[mv].kids.includes(k)) m.groups[mv].kids.push(k); });
       delete m.groups['tc-rec']; Object.values(m.groups).forEach((x) => { x.kids = (x.kids || []).filter((y) => y !== 'tc-rec'); }); } }
+  // no Recovery workout option on training items any more, Recovery mode is enough (the owner, 2026-11-30): the flag goes, the item
+  // stays set apart from the generic items as it was
+  if (!m.settings.rec3) { m.settings.rec3 = true; Object.values(m.items || {}).forEach((it) => { if (it && it.recov) { delete it.recov; it.nogen = true; } }); }
   if (m.settings.train1) return; m.settings.train1 = true; const ex = !!m.example; m.log = m.log || {};
   m.groups['g-train'] = m.groups['g-train'] || { name: 'Training', holds: 'tcats', kids: [] };
   TCATS.forEach(([id, name, color, ic]) => { if (!m.groups[id]) { m.groups[id] = { name, style: 'tcat', holds: 'task', color, icon: ic, kids: [] }; m.groups['g-train'].kids.push(id); } });

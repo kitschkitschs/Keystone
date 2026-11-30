@@ -163,7 +163,7 @@ const SEC_ROOT = { 'g-subjects': 'study', 'g-rooms': 'chores', 'g-oneoff': 'chor
 function secRootOf(k, n = 0) { if (!k || n > 8) return null; if (SEC_ROOT[k]) return SEC_ROOT[k]; const g = G(k); if (!g || g.style === 'dayblock') return null; return secRootOf(parentGrp(k), n + 1); }
 const secCol = (sec) => { const A = M.areas || {}, P = M.pages || {}; return (sec === 'study' ? (A.study || {}).color : sec === 'chores' ? (P.chores || {}).color || (A.home || {}).color : ((P[sec] || {}).color || (sec === 'training' ? '#3FAFA6' : (A.home || {}).color))) || '#9A9387'; };
 const itemSec = (id) => { for (const p of placements(id)) { const r = secRootOf(p); if (r) return r; } return null; };
-function colorOf(id) { const it = I(id); if (!it && G(id)) return grpCol(id); if (it && it.type !== 'slot') { if (it.recov && typeof recCol === 'function') return recCol(); const tc = tcatOf(id); if (tc) return grpCol(tc); const sc = itemSec(id); if (sc) return secCol(sc); } if (it && it.type === 'slot' && slotCol(it)) return slotCol(it); if (it && it.color) return it.color; /* generic items wear their parent colour (the owner, 2026-11-24) */ const P = placements(id); const pl = P.find((p) => !(G(p) && (G(p).style === 'dayblock' || G(p).holds === 'slot'))) || P[0]; if (!pl) return '#9A9387'; if (pl.startsWith('s:')) return colorOf(pl.slice(2)); return grpCol(pl); }
+function colorOf(id) { const it = I(id); if (!it && G(id)) return grpCol(id); if (it && it.type !== 'slot') { const tc = tcatOf(id); if (tc) return grpCol(tc); const sc = itemSec(id); if (sc) return secCol(sc); } if (it && it.type === 'slot' && slotCol(it)) return slotCol(it); if (it && it.color) return it.color; /* generic items wear their parent colour (the owner, 2026-11-24) */ const P = placements(id); const pl = P.find((p) => !(G(p) && (G(p).style === 'dayblock' || G(p).holds === 'slot'))) || P[0]; if (!pl) return '#9A9387'; if (pl.startsWith('s:')) return colorOf(pl.slice(2)); return grpCol(pl); }
 // a group without its own colour wears its parent's, up to the page or area it sits in (2026-11-11: items take their parent colour everywhere)
 // Home's sections keep their colour on their tab (2026-11-11): Homemaking, Cooking, Chores; a room without its own colour wears Chores'
 const ROOTCOL = { 'g-tend': ['pages', 'homemaking'], 'g-prep': ['pages', 'cooking'], 'g-oneoff': ['pages', 'chores'], 'g-rooms': ['pages', 'chores'], 'g-subjects': ['areas', 'study'], 'g-hobbies': ['areas', 'hobbies'], 'g-train': ['pages', 'training'], 'g-appts': ['pages', 'appts'], 'g-health': ['areas', 'health'], 'g-blocks': ['areas', 'plan'], 'g-slots': ['areas', 'plan'] };
@@ -197,6 +197,12 @@ function twoFinish(id) { change(() => { twoKeep(id, T0); if (M.half) delete M.ha
 const halfDay = (h) => { if (h.d) return h.d; const x = new Date(h.at); x.setHours(x.getHours() - DAY_H); return iso(x); };
 function halfRoll(m) { Object.keys(m.half || {}).forEach((id) => { const h = m.half[id]; if (!h || h.rolled) return; const sd = halfDay(h); if (sd >= T0) return; h.d = sd; h.rolled = true; m.missed = m.missed || {}; (m.missed[sd] = m.missed[sd] || {})[id] = true; }); }
 const halfOld = (id) => { const h = (M.half || {})[id]; return !!h && halfDay(h) < T0; };
+// a countdown to part two on Today (the owner, 2026-11-30): 'Part two in 1h 20m', then 'Part two now'; ticks over every 20 seconds
+const twoDue = (id) => { const h = halfOf(id); return h && I(id) ? h.at + (+I(id).two || 2) * 3600000 : 0; };
+const twoLeft = (ms) => { const m = Math.ceil((ms - Date.now()) / 60000); if (m <= 0) return 'Part two now'; const h = Math.floor(m / 60); return 'Part two in ' + (h ? h + 'h ' + (m % 60 ? (m % 60) + 'm' : '') : m + 'm').trim(); };
+const twoCd = (id) => { const t = !isDone(id, T0) && twoDue(id); return t ? `<span class="tdur twocd" data-due="${t}">${twoLeft(t)}</span>` : ''; };
+setInterval(() => { if (document.hidden) return; document.querySelectorAll('.twocd[data-due]').forEach((e) => { const t = twoLeft(+e.dataset.due); if (e.textContent !== t) e.textContent = t; }); }, 20000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) document.querySelectorAll('.twocd[data-due]').forEach((e) => { e.textContent = twoLeft(+e.dataset.due); }); });
 const TWO_ASKED = new Set();
 function twoCheck() { if (S.sheet || S.edit || document.hidden) return; const now = Date.now();
   const id = Object.keys(M.half || {}).find((k) => I(k) && I(k).two && !TWO_ASKED.has(k) && now - M.half[k].at >= (+I(k).two || 2) * 3600000);
@@ -385,6 +391,9 @@ function skipList() { const stop = M.settings.skipAsk || ''; const out = []; for
 const foodPend = () => ((M.settings || {}).foodPend || []).filter((x) => !(M.foodMark || {})[x]);
 function skipCheck() { if (S.sheet || S.edit) return; if (skipList().length || foodPend().length) openSheet({ kind: 'skipped', title: 'Welcome back' }); else if (!M.settings.skipAsk || M.settings.skipAsk < addDays(T0, -1)) { M.settings.skipAsk = addDays(T0, -1); save(); } }
 const badList = () => ((G('g-bad') || {}).kids || []).filter((id) => I(id));
+// a two-parter I start on a bad day (from Rescheduled) joins that day's list, on Today and on the Schedule, until part two is done (the owner, 2026-11-30)
+const badTwo = (d) => d < T0 ? [] : Object.keys(M.half || {}).filter((id) => I(id) && I(id).two && halfDay(M.half[id]) <= d).concat(d === T0 ? twoDoneIds(d).filter((id) => ((M.twoDone || {})[d] || {})[id]) : []);
+const badDay = (d) => badList().concat(badTwo(d)).filter((id, i, A) => A.indexOf(id) === i);
 // add things I already have to the Bad day list, picked rather than typed again (the owner, 2026-11-26). One item, shared:
 // ticking it on a bad day ticks it everywhere. Grouped by area; things that live only on the Bad day list stay out (their × removes them).
 // ---------- one picker for adding things I already have (the owner, 2026-11-26) ----------
@@ -428,7 +437,7 @@ const badPick = () => openPick({ title: 'Add to ' + ((G('g-bad') || {}).name || 
   pick: (k) => { const g = G('g-bad'); if (!g || !I(k)) return; change(() => { const i = g.kids.indexOf(k); if (i < 0) g.kids.push(k); else g.kids.splice(i, 1); }); } });
 // what a bad day moves on: the day as it would be on Today (generic items give way to specific ones), without breaks or doubles (the owner, 2026-11-24)
 // things that are on the Bad day list too stay there, not under Rescheduled as well (2026-11-26)
-const badMoved = (d) => { const seen = new Set(badList()); return slotDrop(dayListRaw(d, true), d).flatMap((x) => x.items.map((id) => ({ id, b: x.b }))).filter((o) => { const it = I(o.id); if (!it || it.type === 'checkin' || it.brk || seen.has(o.id)) return false; seen.add(o.id); return true; }); };
+const badMoved = (d) => { const seen = new Set(badDay(d)); return slotDrop(dayListRaw(d, true), d).flatMap((x) => x.items.map((id) => ({ id, b: x.b }))).filter((o) => { const it = I(o.id); if (!it || it.type === 'checkin' || it.brk || seen.has(o.id)) return false; seen.add(o.id); return true; }); };
 function dayList(d) { const out = dayListRaw(d); if (frozenOf(d)) return out;
   if (isBad(d)) { out.forEach((x) => { x.items = []; }); return out; }
   const run = []; for (let p = addDays(d, -1); run.length < 30 && isBad(p) && M.badDays[p] !== 'skip'; p = addDays(p, -1)) run.push(p); // a skipped day made bad excuses the day, its work doesn't pile onto today
@@ -757,7 +766,7 @@ function itemRow(id, list, d) {
       ${open ? `<div class="steps" data-list="s:${id}">${steps.map((s) => I(s).type === 'checkin' ? ciStepRow(s, id, d, live) : `<div class="row" data-ref="${s}">${grip()}${live && !S.edit ? `<button class="tickbtn" data-a="step" data-ref="${s}" data-v="${id}" aria-label="Tick ${esc(tnm(s))}"><span class="circ ${sVal(id, s, d) ? 'done' : ''}${pOpt(id, s).optional ? ' opt' : ''}" style="--c:${colorOf(isLinkPart(s) ? s : id)}"></span></button>` : `<span class="circ ${sVal(id, s, d) ? 'done' : ''}${pOpt(id, s).optional ? ' opt' : ''}" style="--c:${colorOf(isLinkPart(s) ? s : id)}"></span>`}<span class="lbl">${nm(s, I(s).name)}${S.edit && stepNote(s, id) && !(S.area === 'plan' && S.page === 'today') ? `<span class="sub">${esc(stepNote(s, id))}</span>` : ''}</span>${tail(s, 's:' + id, { gear: false })}</div>`).join('')}
         ${S.edit ? `<button class="addrow" data-a="addstep" data-ref="${id}"><span class="plus">+</span>Add step</button>` : ''}${live && !S.edit ? mTickUI(id, d).replace('class="fld"', 'class="fld" style="margin:8px 0 4px 34px"') : ''}</div>` : ''}</div>`;
   }
-  return `<div class="row" data-ref="${id}">${grip()}${tickCircle(id, d, live)}<span class="lbl">${S.edit ? nm(id, it.name) + '' : `<button data-a="${live ? 'sched' : 'peek'}" data-ref="${id}" data-d="${d}" style="width:100%;text-align:left">${inm(it)}${onToday && whereOf(id) ? `<span class="sub where">${esc(whereOf(id))}</span>` : ''}${tdur(it)}</button>`}${sub ? `<span class="sub">${esc(sub)}</span>` : ''}</span>${tail(id, list)}</div>`; // estimate on the right (2026-11-04)
+  return `<div class="row" data-ref="${id}">${grip()}${tickCircle(id, d, live)}<span class="lbl">${S.edit ? nm(id, it.name) + '' : `<button data-a="${live ? 'sched' : 'peek'}" data-ref="${id}" data-d="${d}" style="width:100%;text-align:left">${inm(it)}${onToday && whereOf(id) ? `<span class="sub where">${esc(whereOf(id))}</span>` : ''}${tdur(it)}${live ? twoCd(id) : ''}</button>`}${sub ? `<span class="sub">${esc(sub)}</span>` : ''}</span>${tail(id, list)}</div>`; // estimate on the right (2026-11-04)
 }
 // A past day is an overview of everything ticked, logged and added that day (2026-11-08), not the old list.
 function pastDay(d) {
@@ -826,7 +835,7 @@ const uiIc = (key, def) => ((M.settings || {}).uiIcons || {})[key] || def;
 function halfDrop(DL) { return DL; } // a started two-part chore no longer stands in for the day's chore (2026-11-14: unfinished doesn't count)
 function snapDay(d, DL) { DL = DL || slotDrop(dayList(d), d); const opt = (id) => optOn(id, d); let due = missedOn(d).filter((id) => !opt(id)).length, done = 0; const seenK = {}; DL.forEach((x) => x.items.concat(x.appts || []).forEach((id) => { if (I(id) && I(id).brk) { if (isDone(id, d)) { due++; done++; } return; } /* a break is optional: it only counts once ticked */ const kk = isMulti(id) && !(x.appts || []).includes(id) ? (seenK[id] = (seenK[id] ?? -1) + 1) : null; const dn = I(id) && I(id).type === 'routine' ? isDone(id, d) && rComplete(id, d) : instDone(id, d, kk); if (opt(id) && !dn) return; due++; if (dn) done++; })); /* an optional item only counts once it's done */ M.snap[d] = { due, done };
   // a bad day is finished when its own list and the day's appointments are done (2026-11-10: an empty Bad day list never finished)
-  if (isBad(d)) { const bl = badList().concat(DL.flatMap((x) => x.appts || [])).filter((id, i, A) => A.indexOf(id) === i); Object.assign(M.snap[d], { bad: 1, bdue: bl.length, bdone: bl.filter((id) => isDone(id, d)).length }); }
+  if (isBad(d)) { const bl = badDay(d).concat(DL.flatMap((x) => x.appts || [])).filter((id, i, A) => A.indexOf(id) === i); Object.assign(M.snap[d], { bad: 1, bdue: bl.length, bdone: bl.filter((id) => isDone(id, d)).length }); }
   return M.snap[d]; }
 function renderToday() {
   const d = S.edit ? T0 : S.day; const live = d === T0;
@@ -835,7 +844,7 @@ function renderToday() {
     // the day just got completed by a tick: confetti from that row, and the day's mark flies up to the calendar (2026-11-09)
     { const s0 = M.snap[T0]; const comp = s0.bad ? s0.bdue > 0 && s0.bdone >= s0.bdue : s0.due > 0 && s0.done >= s0.due; if (comp && S.dayComp === false && lastTick && Date.now() - lastTick.t < 2000) requestAnimationFrame(() => celebrate(s0.bad ? 'bad' : 'plan')); S.dayComp = comp; } }
   const bad = isBad(d) && d >= T0;
-  const badCard = () => { const g = G('g-bad'); if (!g) return ''; const bl = badList(); let BK = null;
+  const badCard = () => { const g = G('g-bad'); if (!g) return ''; const bl = S.edit ? badList() : badDay(d); let BK = null;
     // outside edit mode the list runs in the Schedule's order for that day (the owner, 2026-11-26)
     if (!S.edit) { const PD = placeDay(d), at = {}; PD.forEach((o, i) => { if (at[o.id] == null) at[o.id] = [o.a, i]; }); const ix = (id) => at[id] || [1e9, 1e9]; bl.sort((p, q) => ix(p)[0] - ix(q)[0] || ix(p)[1] - ix(q)[1]);
       /* the day's usual breaks sit between them, as on a normal day (the owner, 2026-11-26) */ const bk = Object.keys(at).filter((id) => I(id) && I(id).brk && !bl.includes(id)); BK = bk.concat(bl).sort((p, q) => ix(p)[0] - ix(q)[0] || ix(p)[1] - ix(q)[1]); }
@@ -993,7 +1002,7 @@ function placeDay(d, nat) {
   if (isBad(d)) { const mv = (M.dayMove || {})[d] || {}, dT = (M.dayTime || {})[d] || {}; const BI = blockIds();
     dayListRaw(d).forEach((r) => { const x = DL.find((z) => z.b === r.b); if (x) r.items.forEach((id) => { if (I(id) && I(id).brk && !x.items.includes(id)) x.items.push(id); }); }); // the usual breaks stay (the owner, 2026-11-26)
     const on = new Set(DL.flatMap((x) => x.items));
-    badList().forEach((id) => { const it = I(id); if (!it || it.type === 'appt' || on.has(id)) return; on.add(id);
+    badDay(d).forEach((id) => { const it = I(id); if (!it || it.type === 'appt' || on.has(id)) return; on.add(id);
       const b = mv[id] && G(mv[id]) ? mv[id] : dT[id] ? blockAtTime(dT[id]) : BI.find((k) => (G(k).kids || []).includes(id)) || (it.time ? blockAtTime(it.time) : BI[0]);
       const x = DL.find((z) => z.b === b); if (x) x.items.push(id); }); }
   // what each item sits right behind: Always after, blocked behind in edit mode, or the stand-ins for one generic item in a row (2026-11-25)
@@ -1288,9 +1297,25 @@ function renderLayer() { setTimeout(navTrack, 0);
   { const nt = document.getElementById('ntext'); if (nt) { nt.style.height = 'auto'; nt.style.height = Math.max(nt.scrollHeight, 224) + 'px'; } } // a long note opens at its full height, so the pop-up can scroll through it
   // the + sheet keeps the size it opened at while I search (2026-11-08)
   if (S.sheet && (S.sheet.kind === 'add' || S.sheet.kind === 'pick')) { const sh = [...document.querySelectorAll('#layer .sheet')].pop(); if (sh) { if (!(S.sheet.q || '').trim()) S.sheet.h = sh.offsetHeight; else if (S.sheet.h) sh.style.height = S.sheet.h + 'px'; } }
+  scrollHold();
 }
+// POP-UPS NEVER MOVE THE PAGE UNDER THEM (the owner, 2026-11-30): while a pop-up, the menu or a question is open the page stays where
+// I was, whatever happens under it (a field taking focus, the keyboard, the page redrawn), and when it closes on the same page I'm
+// back at the same spot. Leaving for another page from a pop-up still starts that page at the top.
+let SCL = null, SCL_AT = null;
+const sclKey = () => { try { return JSON.stringify(navSnap()) + '|' + S.day; } catch (e) { return ''; } };
+const sclOpen = () => !!(S.sheet || S.menu || S.ask);
+function scrollHold() { const mn = $('#main'); if (!mn) return; const k = sclKey(); const ph = $('#phone'); if (ph && ph.scrollTop) ph.scrollTop = 0;
+  if (sclOpen()) { if (!SCL) SCL = { k, top: SCL_AT && SCL_AT.k === k && Date.now() - SCL_AT.t < 2000 ? SCL_AT.top : mn.scrollTop }; if (SCL.k === k && mn.scrollTop !== SCL.top) mn.scrollTop = SCL.top; return; }
+  if (!SCL) return; const L = SCL; SCL = null; if (L.k !== k) return;
+  const put = () => { if (!sclOpen() && sclKey() === L.k && mn.scrollTop !== L.top) mn.scrollTop = L.top; }; put(); requestAnimationFrame(put); setTimeout(put, 120); }
+document.addEventListener('pointerdown', (e) => { if (sclOpen() || !$('#main')) return; SCL_AT = { k: sclKey(), top: $('#main').scrollTop, t: Date.now() }; }, true);
+setTimeout(() => { const mn = $('#main'); if (mn) mn.addEventListener('scroll', () => { if (SCL && sclOpen() && SCL.k === sclKey() && mn.scrollTop !== SCL.top) mn.scrollTop = SCL.top; }, { passive: true }); }, 0);
+// brings a field into view inside its pop-up only, never by moving the page or the app behind it
+function sbReveal(t) { const sb = t && t.closest && t.closest('#layer .sb, #layer .cifull'); if (!sb) return; const r = t.getBoundingClientRect(), R = sb.getBoundingClientRect();
+  if (r.bottom > R.bottom - 8) sb.scrollTop += r.bottom - R.bottom + 16; else if (r.top < R.top + 8) sb.scrollTop -= R.top - r.top + 16; }
 function openSheet(s) { S.openAdd = null; S.tagEdit = false; if (!s.back && S.sheet && S.sheet.kind === 'checkin' && s.kind !== 'checkin') s.back = S.sheet; // anything I add from a check-in comes back to it (2026-11-10)
-  if (s.kind === 'checkin' && !s.feel0) s.feel0 = (M.feel[T0] || []).slice(); S.sheet = s; S.menu = false; renderLayer(); const f = [...document.querySelectorAll('#layer [data-autofocus]')].pop(); if (f) f.focus(); }
+  if (s.kind === 'checkin' && !s.feel0) s.feel0 = (M.feel[T0] || []).slice(); S.sheet = s; S.menu = false; renderLayer(); const f = [...document.querySelectorAll('#layer [data-autofocus]')].pop(); if (f) f.focus({ preventScroll: true }); scrollHold(); }
 function closeSheet() { if (S.sheet && S.sheet.kind === 'note' && typeof nAuto === 'function') { nAuto(); S.nTagOpen = false; } S.sheet = S.sheet && S.sheet.back || null; render(); }
 const swRow = (cur, act, extra = '') => `<div class="sw">${extra}${PAL.map(([n, c]) => `<button style="--c:${c}" data-a="${act}" data-v="${c}" aria-label="${n}" title="${n}" aria-pressed="${(cur || '').toLowerCase() === c.toLowerCase()}"></button>`).join('')}</div>`;
 // a step's own options in the routine sheet: optional, which days it's part of the routine, its tags (2026-11-11)
@@ -3191,10 +3216,10 @@ function slotRm(id) { const n = (I(id) || {}).name; change(() => { Object.values
 // The phone keyboard (2026-11-11): pop-ups slide up so the field I'm writing in stays above it.
 (function () { const vv = window.visualViewport; if (!vv) return; let last = -1;
   const fit = () => { const kb = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)); if (kb === last) return; last = kb; document.documentElement.style.setProperty('--kb', kb + 'px'); document.documentElement.classList.toggle('kbon', kb > 80);
-    const a = document.activeElement; if (kb > 80 && a && a.closest && a.closest('#layer') && /^(INPUT|SELECT)$/.test(a.tagName)) setTimeout(() => { try { a.scrollIntoView({ block: 'nearest' }); } catch (e) {} }, 60); };
+    const a = document.activeElement; if (kb > 80 && a && a.closest && a.closest('#layer') && /^(INPUT|SELECT)$/.test(a.tagName)) setTimeout(() => { try { sbReveal(a); } catch (e) {} }, 60); };
   vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); })();
 // only one-line fields are brought into view; in a page of text the browser keeps the caret in view by itself, and moving the page made the text jump
-document.addEventListener('focusin', (e) => { const t = e.target; if (!t || !t.closest || !t.closest('#layer') || !/^(INPUT|SELECT)$/.test(t.tagName)) return; setTimeout(() => { try { t.scrollIntoView({ block: 'nearest' }); } catch (_) {} }, 350); });
+document.addEventListener('focusin', (e) => { const t = e.target; if (!t || !t.closest || !t.closest('#layer') || !/^(INPUT|SELECT)$/.test(t.tagName)) return; setTimeout(() => { try { sbReveal(t); } catch (_) {} }, 350); });
 // The phone's back gesture (2026-11-11): each move between pages, tabs and pop-ups is a step back can undo. Only in the installed app;
 // inside Claude the page has no history of its own.
 const NAVK = ['area', 'page', 'ins', 'hob', 'proj', 'nbView', 'room', 'subj', 'pick', 'jEntry', 'sday', 'sview'];
