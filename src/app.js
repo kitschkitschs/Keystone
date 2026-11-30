@@ -1002,7 +1002,7 @@ function placeDay(d, nat) {
   if (isBad(d)) { const mv = (M.dayMove || {})[d] || {}, dT = (M.dayTime || {})[d] || {}; const BI = blockIds();
     dayListRaw(d).forEach((r) => { const x = DL.find((z) => z.b === r.b); if (x) r.items.forEach((id) => { if (I(id) && I(id).brk && !x.items.includes(id)) x.items.push(id); }); }); // the usual breaks stay (the owner, 2026-11-26)
     const on = new Set(DL.flatMap((x) => x.items));
-    badDay(d).forEach((id) => { const it = I(id); if (!it || it.type === 'appt' || on.has(id)) return; on.add(id);
+    badList().forEach((id) => { const it = I(id); if (!it || it.type === 'appt' || on.has(id)) return; on.add(id); // a two-parter started that day shows only its part two here (the owner, 2026-11-30)
       const b = mv[id] && G(mv[id]) ? mv[id] : dT[id] ? blockAtTime(dT[id]) : BI.find((k) => (G(k).kids || []).includes(id)) || (it.time ? blockAtTime(it.time) : BI[0]);
       const x = DL.find((z) => z.b === b); if (x) x.items.push(id); }); }
   // what each item sits right behind: Always after, blocked behind in edit mode, or the stand-ins for one generic item in a row (2026-11-25)
