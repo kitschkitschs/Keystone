@@ -83,11 +83,12 @@ const boardTitle = (b) => b.title || ((mapRoots(b)[0] || {}).text) || 'Board';
 const chk = (on) => `<span class="bchk">${on ? icon('check', 16) : ''}</span>`;
 function bMenuHtml(b) {
   const mi = (a, v, label, on) => `<button role="menuitem" data-a="${a}" ${v ? `data-v="${v}"` : ''}>${label}${on === undefined ? '' : chk(on)}</button>`;
-  const rows = `<span class="mono bmlab">Board</span><span class="bmdots">${colorField('bd:bg', bBg(b))}</span><span class="bmdots">${[['none', 'Plain'], ['dots', 'Dots'], ['grid', 'Grid'], ['lines', 'Lines']].map(([k, l]) => pB('bpat', k, l, (b.pat || 'none') === k)).join('')}</span><span class="bmsep"></span>${mi('bsnap', '', 'Snap to guides', b.snap !== false)}${mi('btidy', '', 'Tidy into a grid')}`;
+  const rows = `<span class="mono bmlab">Board</span><span class="bmdots">${colorField('bd:bg', bBg(b))}</span><span class="bmdots">${[['none', 'Plain'], ['dots', 'Dots'], ['grid', 'Grid'], ['lines', 'Lines']].map(([k, l]) => pB('bpat', k, l, (b.pat || 'none') === k)).join('')}</span><span class="bmsep"></span>${mi('bsnap', '', 'Snap to guides', b.snap !== false)}${mi('btidy', '', 'Tidy into a grid')}<span class="bmsep"></span>${mi('bvw', '', 'Just looking', !!S.bVw)}`;
   return `<span class="vsortx" data-a="bmenu"></span><span class="vdrop vsortm jdrop bmenum" role="menu">${rows}<span class="bmsep"></span>${mi('bpng', '', 'Save as PNG')}${mi('bdupboard', '', 'Duplicate board')}<button role="menuitem" class="ndel" data-a="bdel">Delete board</button></span>`; }
-function renderBoard() { const b = curBoard(); if (!b) { S.nbView = S.bBack || 'home'; return renderNotebook(); }
+function renderBoard(toolsOnly) { const b = curBoard(); if (!b) { S.nbView = S.bBack || 'home'; return renderNotebook(); }
   const h = hOf(b);
-  const head = `<div class="bhd"><button class="fbtn" data-a="bback" aria-label="Back">${icon('chevron-left', 20)}</button><input class="btitle" id="btitle" value="${esc(b.title || '')}" aria-label="Board name" placeholder="Board"><span class="btools"><button class="fbtn ${S.bVw ? 'on' : ''}" data-a="bvw" aria-label="${S.bVw ? 'Viewing' : 'Working'}" title="${S.bVw ? 'Viewing' : 'Working'}">${icon(S.bVw ? 'eye' : 'pencil', 19)}</button><button class="fbtn" data-a="bundo" aria-label="Undo" title="Undo" ${h.u.length ? '' : 'disabled'}>${icon('undo-2', 19)}</button><button class="fbtn" data-a="bredo" aria-label="Redo" title="Redo" ${h.r.length ? '' : 'disabled'}>${icon('redo-2', 19)}</button><span class="vsortw"><button class="fbtn" data-a="bmenu" aria-label="More" aria-haspopup="menu" aria-expanded="${!!S.bMenu}">${icon('ellipsis', 19)}</button>${S.bMenu ? bMenuHtml(b) : ''}</span></span></div>`;
+  const head = `<div class="bhd"><button class="fbtn" data-a="bback" aria-label="Back">${icon('chevron-left', 20)}</button><input class="btitle" id="btitle" value="${esc(b.title || '')}" aria-label="Board name" placeholder="Board"><span class="btools">${S.bVw ? `<button class="fbtn bvwon" data-a="bvw" aria-label="Just looking. Tap to change things again" title="Just looking. Tap to change things again">${icon('eye', 19)}<span class="mono">Looking</span></button>` : ''}<button class="fbtn" data-a="bundo" aria-label="Undo" title="Undo" ${h.u.length ? '' : 'disabled'}>${icon('undo-2', 19)}</button><button class="fbtn" data-a="bredo" aria-label="Redo" title="Redo" ${h.r.length ? '' : 'disabled'}>${icon('redo-2', 19)}</button><span class="vsortw"><button class="fbtn" data-a="bmenu" aria-label="More" aria-haspopup="menu" aria-expanded="${!!S.bMenu}">${icon('ellipsis', 19)}</button>${S.bMenu ? bMenuHtml(b) : ''}</span></span></div>`;
+  if (toolsOnly) return head + bDock(b); // just the header and the dock: picking something doesn't redraw the board (2026-12-01)
   return head + `<div class="mbwrap" id="mbwrap" style="--z:${S.bZoom || 1}">${moodHtml(b)}</div>` + bDock(b); }
 
 // ----- the tool dock at the bottom: what I can add, or what I can do with the picked thing -----
@@ -97,94 +98,88 @@ const dot = (a, v, col, on, extra = '') => `<button class="bdot ${v === '' ? 'no
 const pickDot = (kind) => `<label class="bdot pick" aria-label="Pick any colour"><input type="color" data-bcol="${kind}"></label>`;
 // the pop-up above the dock folds away so I can see the board while I pick things to style (2026-11-08)
 const bPanW = (pan) => !pan ? '<div class="bdpan"></div>' : `<div class="bdpan ${S.bPanMin ? 'min' : ''}"><button class="bdmin" data-a="bpanmin" aria-label="${S.bPanMin ? 'Show the options' : 'Fold the options away'}" aria-expanded="${!S.bPanMin}">${icon(S.bPanMin ? 'chevron-up' : 'chevron-down', 18)}</button>${S.bPanMin ? '' : pan}</div>`;
+// one dock for everything (2026-12-01 rework): nothing picked = what I can add; something picked = what I can do with it.
+// Tap anything on the board (a text, a photo, a bubble, a branch line, a link) to pick it; tap the empty board to let go.
+const bHint = (t, act) => `<div class="prow bhint"><span>${t}</span>${act || ''}</div>`;
+const bArrowRow = (act, cur) => `<div class="prow"><span class="mono plab">Arrows</span>${[['', 'None'], ['end', icon('move-right', 17)], ['start', icon('move-left', 17)], ['both', icon('move-horizontal', 17)]].map(([k, l]) => pB(act, 'arrow:' + k, l, (cur || '') === k, k ? 'ico' : '')).join('')}</div>`;
+const bLineRows = (act, o) => `<div class="prow"><span class="mono plab">Line</span>${[['', 'Solid'], ['dash', 'Dashed'], ['dot', 'Dotted']].map(([k, l]) => pB(act, 'dash:' + k, l, (o.dash || '') === k)).join('')}</div>`
+  + `<div class="prow"><span class="mono plab">Width</span>${[['', 'Thin'], ['2.4', 'Medium'], ['3.6', 'Thick']].map(([k, l]) => pB(act, 'w:' + k, l, String(o.w || '') === k)).join('')}</div>`;
+const bDockWrap = (pan, row, zoom) => `<div class="bdock" id="bdock">${zoom && !pan ? bZoomPill() : ''}${pan ? bPanW(pan) : ''}${S.bVw ? '' : `<div class="bdrow">${row}</div>`}</div>`;
+const bZoomPill = () => `<div class="bzm"><button data-a="bzoom" data-v="in" aria-label="Zoom in">${icon('plus', 16)}</button><button class="bzp" data-a="bzoom" data-v="fit" aria-label="Show the whole board" title="Show the whole board">${Math.round((S.bZoom || 1) * 100)}%</button><button data-a="bzoom" data-v="out" aria-label="Zoom out">${icon('minus', 16)}</button></div>`;
 function bDock(b) { const x = b.items.find((i) => i.id === S.bSel); const P = S.bPanel; const on = (p) => P === p ? 'on' : '';
   let row = '', pan = '';
   const lk = S.bLk && (b.links || []).find((l) => l.id === S.bLk);
-  if (S.bMulti) { const n = S.bMulti.length; const nm = b.items.filter((i) => !i.t && S.bMulti.includes(i.id)).length; const dd = S.bGdir || '';
-    row = dB('mgrp', 'list', 'list-tree', 'List', nm ? '' : 'off') + dB('mgrp', 'row', 'git-fork', 'Row', nm ? '' : 'off') + dB('bpanel', 'mstyle', 'palette', 'Style', (nm ? '' : 'off ') + on('mstyle')) + dB('mdelmany', '', 'trash', 'Delete', n ? 'dang' : 'dang off') + (S.bTool === 'bub' && S.bPaint ? dB('mpaint', '', 'paintbrush', 'Give style', nm ? '' : 'off') : '') + dB('mmulti', '', 'check', 'Done');
+  // picking several: tap things (or drag a box round them), then style, list or delete them together
+  if (S.bMulti) { const n = S.bMulti.length; const nm = b.items.filter((i) => !i.t && S.bMulti.includes(i.id)).length; const inList = b.items.some((i) => S.bMulti.includes(i.id) && i.g);
+    row = dB('bpanel', 'mstyle', 'palette', 'Style', (nm ? '' : 'off ') + on('mstyle')) + dB('mgrp', 'list', 'list-tree', 'List', nm > 1 ? '' : 'off') + dB('mgrp', 'row', 'git-fork', 'Row', nm > 1 ? '' : 'off') + dB('mdelmany', '', 'trash', 'Delete', n ? 'dang' : 'dang off') + dB('mmulti', '', 'check', 'Done');
     pan = P === 'mstyle' && nm ? mmStylePanel(b, S.bMulti.map((id) => b.items.find((i) => i.id === id)).filter((i) => i && !i.t))
-      : `<div class="prow"><span class="mono plab">Pick</span>${[['one', 'One'], ['branch', 'Branch'], ['list', 'List'], ['map', 'Map']].map(([k, l]) => pB('mselmode', k, l, (S.bSelMode || 'one') === k)).join('')}${pB('mselmode', 'all', 'All')}${pB('lnall', '', 'Lines')}</div><div class="prow"><span class="mono plab">Grow</span>${pB('mgdir', '', 'Auto', !dd)}${pB('mgrp', 'tree', 'Out of lists', false, n ? '' : 'off')}<span class="mono plab bselct">${n}</span></div>`;
-    return `<div class="bdock" id="bdock">${bPanW(pan)}<div class="bdrow">${row}</div></div>`; }
-  // lines: Style holds every look, Functions holds what the line does (the owner, 2026-11-12)
-  if (S.bLines && S.bLines.length) { const L = S.bLines; const o0 = bLnObj(JSON.parse(JSON.stringify(b)), L[0]) || {}; const one = L.length === 1, isG = one && L[0].startsWith('g:'); const LP = P || (isG ? 'lnlist' : one ? 'lnfn' : 'lnsty'); const lon = (k) => LP === k ? 'on' : '';
-    const LGg = isG && (b.groups || []).find((q) => 'g:' + q.id === L[0]);
-    row = (LGg ? dB('bpanel', 'lnlist', LGg.ls === 'row' ? 'git-fork' : 'list-tree', LGg.ls === 'row' ? 'Row' : 'List', lon('lnlist')) : '') + dB('bpanel', 'lnsty', 'palette', 'Style', lon('lnsty')) + dB('bpanel', 'lnfn', 'sliders-horizontal', 'Functions', lon('lnfn')) + (one && !isG ? dB('lndel', '', 'trash', 'Delete', 'dang') : '') + dB('lnall', '', 'list-checks', 'All lines') + dB('lndone', '', 'check', 'Done');
-    if (S.bLnMove) pan = `<div class="prow"><span class="mono plab">Move</span><span class="note" style="margin:0">Tap the bubble it should come from</span>${pB('lnmove', '', 'Cancel')}</div>`;
+      : bHint(n ? `${n} picked` : 'Tap things to pick them, or drag a box round them', '') + `<div class="prow"><span class="mono plab">Tap</span>${pB('mselmode', 'one', 'Just it', (S.bSelMode || 'one') === 'one')}${pB('mselmode', 'branch', 'With its branches', S.bSelMode === 'branch')}</div><div class="prow"><span class="mono plab">Pick</span>${pB('mselmode', 'all', 'Everything')}${pB('lnall', '', 'All lines')}${n ? pB('mselnone', '', 'None') : ''}${inList ? pB('mgrp', 'tree', 'Out of lists') : ''}${S.bGdir ? pB('mgdir', '', 'List goes: auto') : ''}</div>`;
+    return bDockWrap(pan, row); }
+  // linking: the next bubble I tap gets the link
+  if (S.bLink) { row = dB('mlinkgo', '', 'x', 'Cancel'); pan = bHint('Tap the bubble to link it to'); return bDockWrap(pan, row); }
+  // a line in a map (a branch line, a list's line), or several lines picked with All lines
+  if (S.bLines && S.bLines.length) { const L = S.bLines; const o0 = bLnObj(JSON.parse(JSON.stringify(b)), L[0]) || {}; const one = L.length === 1, isG = one && L[0].startsWith('g:');
+    const LGg = isG && (b.groups || []).find((q) => 'g:' + q.id === L[0]); const LP = P || (LGg ? 'lnlist' : 'lnsty'); const lon = (k) => LP === k ? 'on' : '';
+    row = (LGg ? dB('bpanel', 'lnlist', LGg.ls === 'row' ? 'git-fork' : 'list-tree', LGg.ls === 'row' ? 'Row' : 'List', lon('lnlist')) : '') + dB('bpanel', 'lnsty', 'palette', 'Style', lon('lnsty')) + dB('bpanel', 'lnends', 'move-right', 'Ends', lon('lnends'))
+      + (one && !isG ? dB('lnmove', '', 'move', 'Move', S.bLnMove ? 'on' : '') + dB('lndel', '', 'scissors', 'Cut', 'dang') : '') + (one ? '' : dB('lndone', '', 'check', 'Done'));
+    if (S.bLnMove) pan = bHint('Tap the bubble it should come from', pB('lnmove', '', 'Cancel'));
     else if (LP === 'lnlist' && LGg) { const cur = LGg.lst || ''; const opts = LGg.ls === 'row' ? [['', 'Line'], ['curve', 'Curved'], ['dots', 'Timeline']] : [['', 'Line'], ['curve', 'Curved'], ['dots', 'Timeline'], ['bullet', 'Bullets'], ['num', 'Numbers']];
       const Lo = mindLayout(b, rootOf(b, LGg.parent)); const jp = Lo && Lo.P['g:' + LGg.id]; const io = !jp ? null : LGg.ls === 'list' && !jp.fan ? [['l', 'Left'], ['r', 'Right']] : LGg.ls === 'row' && jp.fan ? [['u', 'Above'], ['d', 'Below']] : null; const isd = LGg.iside || (io && io[1][0]);
-      pan = (io ? `<div class="prow"><span class="mono plab">Items</span>${io.map(([k, l]) => pB('lstset', 'iside:' + k, l, isd === k)).join('')}</div>` : '') + `<div class="prow"><span class="mono plab">Kind</span>${pB('lstset', 'ls:list', 'List', LGg.ls === 'list')}${pB('lstset', 'ls:row', 'Row', LGg.ls === 'row')}</div><div class="prow"><span class="mono plab">Look</span>${opts.map(([k, l]) => pB('lstset', 'lst:' + k, l, cur === k)).join('')}</div>`; }
-    else if (LP === 'lnsty') pan = `<div class="prow">${L.length > 1 ? `<span class="mono plab">${L.length}</span>` : ''}<span class="mono plab">Line</span>${[['', 'Solid'], ['dash', 'Dashed'], ['dot', 'Dotted']].map(([k, l]) => pB('lnset', 'dash:' + k, l, (o0.dash || '') === k)).join('')}</div>`
-      + `<div class="prow"><span class="mono plab">Width</span>${[['', 'Thin'], ['2.4', 'Medium'], ['3.6', 'Thick']].map(([k, l]) => pB('lnset', 'w:' + k, l, String(o0.w || '') === k)).join('')}</div>`
-      + bCF('Colour', 'ln', o0.col, 'Auto');
+      pan = `<div class="prow"><span class="mono plab">Kind</span>${pB('lstset', 'ls:list', 'List', LGg.ls === 'list')}${pB('lstset', 'ls:row', 'Row', LGg.ls === 'row')}</div><div class="prow"><span class="mono plab">Look</span>${opts.map(([k, l]) => pB('lstset', 'lst:' + k, l, cur === k)).join('')}</div>` + (io ? `<div class="prow"><span class="mono plab">Items</span>${io.map(([k, l]) => pB('lstset', 'iside:' + k, l, isd === k)).join('')}</div>` : ''); }
+    else if (LP === 'lnsty') pan = (one ? '' : bHint(`${L.length} lines`)) + bLineRows('lnset', o0) + bCF('Colour', 'ln', o0.col, 'Auto');
     else { const T = one && bSnapTarget(b);
-      pan = (T ? `<div class="prow"><span class="mono plab">Point</span>${bPtArrows('lnpt')}${pB('lnat', '', 'Auto')}</div>` : '')
-        + (one && !isG ? `<div class="prow"><span class="mono plab">Move</span>${pB('lnmove', '', icon('move', 18), false, 'ico')}<span class="mono plab" style="margin-left:10px">Delete</span>${pB('lndel', '', icon('trash', 18), false, 'ico dang')}</div>` : '')
-        + `<div class="prow">${L.length > 1 ? `<span class="mono plab">${L.length}</span>` : ''}<span class="mono plab">Arrows</span>${[['', 'None'], ['end', icon('move-right', 17)], ['start', icon('move-left', 17)], ['both', icon('move-horizontal', 17)]].map(([k, l]) => pB('lnset', 'arrow:' + k, l, (o0.arrow || '') === k, k ? 'ico' : '')).join('')}</div>`
-        + `<div class="prow"><span class="mono plab">Logic</span>${pB('lnset', 'brk:' + (o0.brk ? '' : '1'), 'Break', !!o0.brk)}${pB('lnset', 'q:' + (o0.q ? '' : '1'), 'Question', !!o0.q)}</div>`; }
-    return `<div class="bdock" id="bdock">${bPanW(pan)}<div class="bdrow">${row}</div></div>`; }
-  if (lk) { const LP = P === 'lkfn' || P === 'lktext' ? P : 'lksty'; const lon = (k) => LP === k ? 'on' : '';
-    row = dB('bpanel', 'lksty', 'palette', 'Style', lon('lksty')) + dB('bpanel', 'lkfn', 'sliders-horizontal', 'Functions', lon('lkfn')) + dB('bpanel', 'lktext', 'type', 'Text', lon('lktext')) + dB('lkdel', lk.id, 'trash', 'Delete', 'dang');
-    if (LP === 'lksty') pan = `<div class="prow"><span class="mono plab">Line</span>${[['', 'Solid'], ['dash', 'Dashed'], ['dot', 'Dotted']].map(([k, l]) => pB('lkset', 'dash:' + k, l, (lk.dash || '') === k)).join('')}</div>`
-      + `<div class="prow"><span class="mono plab">Width</span>${[['', 'Thin'], ['2.4', 'Medium'], ['3.6', 'Thick']].map(([k, l]) => pB('lkset', 'w:' + k, l, String(lk.w || '') === k)).join('')}</div>`
-      + `<div class="prow"><span class="mono plab">Bend</span>${pB('lkbend', 'curve', 'Curve', !lk.str && !lk.c1)}${pB('lkbend', 'straight', 'Straight', !!lk.str)}${lk.c1 ? pB('lkbend', 'curve', 'My bend', true) : ''}</div>`
-      + bCF('Colour', 'lk', lk.col, 'Auto');
-    if (LP === 'lkfn') pan = `<div class="prow"><span class="mono plab">Arrows</span>${[['', 'None'], ['end', icon('move-right', 17)], ['start', icon('move-left', 17)], ['both', icon('move-horizontal', 17)]].map(([k, l]) => pB('lkset', 'arrow:' + k, l, (lk.arrow || '') === k, k ? 'ico' : '')).join('')}${pB('lkflip', '', 'Turn')}</div>`
-      + `<div class="prow"><span class="mono plab">Logic</span>${pB('lkbrk', '', 'Break', !!lk.brk)}${pB('lkset', 'q:' + (lk.q ? '' : '1'), 'Question', !!lk.q)}</div>`;
-    if (LP === 'lktext') pan = `<div class="prow"><span class="mono plab">Text</span><input class="lkin" data-lk="${lk.id}" value="${esc(lk.label || '')}" aria-label="Text on the line" maxlength="60"></div>`;
-    return `<div class="bdock" id="bdock">${bPanW(pan)}<div class="bdrow">${row}</div></div>`; }
-  if (!x || x.t) {
-    // Bubble right of Colour; Map only once there's a bubble; Select works on everything (2026-11-08)
-    if (!x) { row = dB('badd', 'text', 'type', 'Text') + `<label class="bdb" aria-label="Add photos" title="Add photos">${icon('image-plus', 19)}<span>Photo</span><input type="file" accept="image/*" multiple id="boardphoto" data-ref="${b.id}" hidden></label>` + dB('badd', 'swatch', 'swatch-book', 'Colour') + dB('mbubble', '', 'circle-dot', 'Bubble') + dB('mmulti', 'go', 'square-dashed-mouse-pointer', 'Select') + (b.items.some(isNode) ? dB('mmapgo', '', 'network', 'Map') : ''); // Map right of Select (2026-11-10)
-      if (S.bMap) { const tb = (k, ic, l) => dB('mtool', k, ic, l, S.bTool === k ? 'on' : ''); // the map's tools: pick one, then tap what it should work on
-        row = dB('mbubble', '', 'circle-dot', 'Bubble') + tb('link', 'spline', 'Link') + tb('line', 'route', 'Lines') + tb('bub', 'paintbrush', 'Styles') + dB('mmulti', 'go', 'square-dashed-mouse-pointer', 'Select') + dB('mmapx', '', 'check', 'Done');
-        const lp = S.bLnPaint || {};
-        const lnRows = `<div class="prow"><span class="mono plab">Line</span>${[['', 'Solid'], ['dash', 'Dashed'], ['dot', 'Dotted']].map(([k, l]) => pB('lpset', 'dash:' + k, l, (lp.dash || '') === k)).join('')}</div>`
-          + `<div class="prow"><span class="mono plab">Width</span>${[['', 'Thin'], ['2.4', 'Medium'], ['3.6', 'Thick']].map(([k, l]) => pB('lpset', 'w:' + k, l, String(lp.w || '') === k)).join('')}</div>`
-          + `<div class="prow"><span class="mono plab">Arrows</span>${[['', 'None'], ['end', icon('move-right', 17)], ['start', icon('move-left', 17)], ['both', icon('move-horizontal', 17)]].map(([k, l]) => pB('lpset', 'arrow:' + k, l, (lp.arrow || '') === k, k ? 'ico' : '')).join('')}</div>`;
-        const LT = S.bLtab || 'look'; const lnPan = `<div class="prow">${pB('lptab', 'look', 'Look', LT === 'look')}${pB('lptab', 'col', 'Colour', LT === 'col')}${pB('lpall', '', 'All lines')}</div><div class="bstb">${LT === 'look' ? lnRows : bCF('', 'lp', lp.col, 'Auto')}</div>`;
-        if (S.bTool === 'bub') { const sec = S.bStSec || 'bub'; const P0 = S.bPaint || (S.bPaint = {});
-          pan = `<div class="prow">${pB('mstsec', 'bub', 'Bubbles', sec === 'bub')}${pB('mstsec', 'line', 'Lines', sec === 'line')}<span class="bspv">${sec === 'bub' ? bBubPrev(P0.st) : bLinePrev(lp)}</span></div>` + (sec === 'bub' ? mmStylePanel(b, [P0]) : lnPan); } }
-    }
-    else if (x.lock) row = dB('block', '', 'lock-open', 'Unlock') + dB('bdup', '', 'copy', 'Copy') + dB('bdelitem', '', 'trash', 'Delete', 'dang');
-    else {
-      const txt = x.t === 'text' || x.t === 'note';
-      row = (txt ? dB('bpanel', 'font', 'case-sensitive', 'Font', on('font')) + dB('bpanel', 'style', 'text-align-start', 'Style', on('style')) + dB('bpanel', 'col', 'palette', 'Colour', on('col')) : '')
-        + (x.t === 'photo' ? dB('bpanel', 'frame', 'frame', 'Frame', on('frame')) : '') + (x.t === 'swatch' ? dB('bpanel', 'col', 'palette', 'Colour', on('col')) : '')
-        + dB('bpanel', 'arr', 'layers-2', 'Arrange', on('arr')) + dB('bdup', '', 'copy', 'Copy') + dB('block', '', 'lock', 'Lock') + dB('bdelitem', '', 'trash', 'Delete', 'dang');
-      if (P === 'font' && txt) pan = `<div class="prow">${Object.keys(MB_FONTS).map((k) => pB('bfont', k, `<b style="font-family:${MB_FONTS[k][1]}">Aa</b> ${MB_FONTS[k][0]}`, (x.font || (x.t === 'note' ? 'hand' : 'serif')) === k)).join('')}</div>`;
-      if (P === 'style' && txt) pan = `<div class="prow"><span class="mono plab">Turn into</span>${pB('bturn', 'bubble', icon('circle-dot', 16) + 'Bubble')}${x.t === 'note' ? pB('bturn', 'text', icon('type', 16) + 'Text') : ''}</div><div class="prow">${[['l', 'text-align-start'], ['c', 'text-align-center'], ['r', 'text-align-end']].map(([k, ic]) => pB('balign', k, icon(ic, 17), (x.al || 'l') === k, 'ico')).join('')}${pB('bbold', '1', '<b>B</b>', !!x.b, 'ico')}${pB('bital', '1', icon('italic', 17), !!x.i, 'ico')}<span class="pgap"></span>${pB('bsize', 'dn', icon('minus', 17), false, 'ico')}${pB('bsize', 'up', icon('plus', 17), false, 'ico')}</div>`;
-      if (P === 'col' && txt) pan = bCF('Text', 'ink', x.ink, 'Auto') + bCF('Fill', 'fill', x.fill, 'None');
-      if (P === 'col' && x.t === 'swatch') pan = bCF('Colour', 'sw', x.col);
-      if (P === 'frame' && x.t === 'photo') pan = `<div class="prow">${[['plain', 'Plain'], ['border', 'Border'], ['polaroid', 'Polaroid'], ['mat', 'Mat'], ['tape', 'Tape'], ['stamp', 'Stamp'], ['corners', 'Corners'], ['round', 'Rounded'], ['circle', 'Circle']].map(([k, l]) => pB('bframe', k, `<i class="fprev f-${k}"></i>${l}`, (x.frame || 'plain') === k)).join('')}</div>`;
-      if (P === 'arr') pan = `<div class="prow">${pB('barr', 'front', icon('bring-to-front', 17) + 'Front')}${pB('barr', 'fwd', icon('arrow-up', 17) + 'Up')}${pB('barr', 'bwd', icon('arrow-down', 17) + 'Down')}${pB('barr', 'back', icon('send-to-back', 17) + 'Back')}${x.r ? pB('barr', 'flat', icon('rotate-ccw', 17) + 'Straight') : ''}</div>`; }
-  } else {
-    { const kids = b.items.some((i) => i.parent === x.id);
-      const linked = (b.links || []).filter((l) => l.a === x.id || l.b === x.id);
-      row = !x.parent ? dB('bpanel', 'mmap', 'network', 'Map', on('mmap')) + dB('bpanel', 'mdir', 'corner-down-right', 'Branch', on('mdir')) + dB('mlinkgo', '', 'spline', 'Link', S.bLink ? 'on' : '') + dB('bpanel', 'mstyle', 'palette', 'Style', on('mstyle')) + dB('bpanel', 'mmove', 'move', 'Move', on('mmove')) + dB('bdelitem', '', 'trash', 'Delete', 'dang')
-        : dB('bpanel', 'mdir', 'corner-down-right', 'Branch', on('mdir')) + dB('mlinkgo', '', 'spline', 'Link', S.bLink ? 'on' : '') + dB('bpanel', 'mstyle', 'palette', 'Style', on('mstyle')) + dB('bpanel', 'mmove', 'move', 'Move', on('mmove')) + dB('bdelitem', '', 'trash', 'Delete', 'dang');
-      if (P === 'mlink' && linked.length) pan = `<div class="prow wrap">${linked.map((l) => { const o = b.items.find((i) => i.id === (l.a === x.id ? l.b : l.a)); return o ? pB('mlinkdel', l.id, esc(o.text || '…') + icon('x', 14)) : ''; }).join('')}</div>`;
-      if (P === 'mstyle') pan = mmStylePanel(b, [x]);
-      if (P === 'msel') pan = `<div class="prow">${pB('mselect', 'some', icon('mouse-pointer-click', 16) + 'Several')}${kids ? pB('mselect', 'branch', icon('git-branch', 16) + 'Branch') : ''}${x.g ? pB('mselect', 'list', icon('list', 16) + 'List') : ''}${pB('mselect', 'map', icon('network', 16) + 'Whole map')}</div>`;
-      if (P === 'mcol' && x.parent) pan = bCF('Line', 'mcol', x.col, 'Auto');
-      const turn = `<div class="prow"><span class="mono plab">Turn into</span>${pB('bturn', 'text', icon('type', 16) + 'Text', false, kids ? 'off' : '')}</div>`;
-      if (P === 'mmove' && !x.parent) pan = `<div class="prow">${pB('mmulti', 'go', icon('list-plus', 17) + 'New list')}</div>` + turn;
-      if (P === 'mmove' && x.parent) { const L = mmLevel(b, x); const Lo = mindLayout(b); const pp = Lo.P[x.id] || {}; const hz = pp.dir !== 'u' && pp.dir !== 'd';
-        pan = `<div class="prow">${pB('mmove', 'up', icon(hz ? 'arrow-up' : 'arrow-left', 17) + (hz ? 'Up' : 'Left'))}${pB('mmove', 'down', icon(hz ? 'arrow-down' : 'arrow-right', 17) + (hz ? 'Down' : 'Right'))}${L > 1 ? pB('mmove', 'out', icon('corner-left-up', 17) + 'Level up') : ''}</div>`
-          + mmGrpRow(b, x) + `<div class="prow"><span class="mono plab">Place</span>${pB('mplace', 'tree', 'In layout', !x.free)}${pB('mplace', 'free', 'Free', !!x.free)}${pB('mplace', 'own', 'Own map')}</div>`
-          + (kids ? `<div class="prow"><span class="mono plab">Fold</span>${pB('mfold', '', x.fold ? 'Open' : 'Fold', false)}</div>` : '')
-          + turn; }
-      }
-      if (P === 'mmap' && !x.parent) { const lay = x.layout || 'both', th = x.theme || 'ink';
-        pan = `<div class="prow"><span class="mono plab">Spread</span>${[['both', 'Sides'], ['all', 'Four ways'], ['circle', 'Circle'], ['fan', 'Fan'], ['spiral', 'Spiral'], ['bloom', 'Bloom'], ['right', 'Right']].map(([k, l]) => pB('mlayout', k, l, lay === k)).join('')}${pB('mspread', '', 'Even')}</div>`
-          + `<div class="prow"><span class="mono plab">Theme</span>${Object.keys(MM_THEMES).map((k) => pB('mtheme', k, `<span class="mthd">${(k === 'ink' ? [...MM_THEMES.ink.g, '#6E685F'] : MM_THEMES[k].c.slice(0, 5)).map((c) => `<i style="background:${c}"></i>`).join('')}</span>${MM_THEMES[k].n}`, th === k)).join('')}</div>`
-          + `<div class="prow"><span class="mono plab">Size</span>${pB('mzoom', 'out', icon('zoom-out', 17), false, 'ico')}${pB('mzoom', 'in', icon('zoom-in', 17), false, 'ico')}${pB('mzoom', 'fit', 'Fit the board')}${pB('mfoldall', 'open', 'Open all')}${pB('mfoldall', 'shut', 'Fold all')}</div>`; }
-  if (x && !x.t && P === 'mdir') pan = `<div class="prow"><span class="mono plab">Grow</span>${pB('mgrow', 'branch', 'Branch', S.bGrow !== 'list')}${pB('mgrow', 'list', 'List', S.bGrow === 'list')}${pB(x.parent ? 'mchild' : 'mroot', '', 'Auto')}</div>` + `<div class="prow"><span class="mono plab">Point</span>${bPtArrows('mpt')}${pB('mptgo', '', 'Branch here', false, S.bNewPt && S.bNewPt.on === x.id ? '' : 'off')}</div>`;  }
-  return `<div class="bdock" id="bdock">${pan ? '' : `<div class="bzm"><button data-a="bzoom" data-v="in" aria-label="Zoom in">${icon('plus', 16)}</button><button class="bzp" data-a="bzoom" data-v="1" aria-label="Back to 100%">${Math.round((S.bZoom || 1) * 100)}%</button><button data-a="bzoom" data-v="out" aria-label="Zoom out">${icon('minus', 16)}</button></div>`}${pan ? `${bPanW(pan)}` : ''}${S.bVw ? '' : `<div class="bdrow">${row}</div>`}</div>`; }
+      pan = bArrowRow('lnset', o0.arrow) + `<div class="prow"><span class="mono plab">Mark</span>${pB('lnset', 'brk:' + (o0.brk ? '' : '1'), 'Break', !!o0.brk)}${pB('lnset', 'q:' + (o0.q ? '' : '1'), 'Question', !!o0.q)}</div>`
+        + (T ? `<div class="prow"><span class="mono plab">Starts</span>${bPtArrows('lnpt')}${pB('lnat', '', 'Auto')}</div>` : ''); }
+    return bDockWrap(pan, row); }
+  // one of my own links between two bubbles
+  if (lk) { const LP = P || 'lksty'; const lon = (k) => LP === k ? 'on' : '';
+    row = dB('bpanel', 'lksty', 'palette', 'Style', lon('lksty')) + dB('bpanel', 'lkends', 'move-right', 'Ends', lon('lkends')) + dB('bpanel', 'lktext', 'type', 'Words', lon('lktext')) + dB('lkdel', lk.id, 'trash', 'Delete', 'dang');
+    if (LP === 'lksty') pan = bLineRows('lkset', lk) + `<div class="prow"><span class="mono plab">Bend</span>${pB('lkbend', 'curve', 'Curve', !lk.str && !lk.c1)}${pB('lkbend', 'straight', 'Straight', !!lk.str)}${lk.c1 ? pB('lkbend', 'curve', 'My bend', true) : ''}</div>` + bCF('Colour', 'lk', lk.col, 'Auto');
+    if (LP === 'lkends') pan = `<div class="prow"><span class="mono plab">Arrows</span>${[['', 'None'], ['end', icon('move-right', 17)], ['start', icon('move-left', 17)], ['both', icon('move-horizontal', 17)]].map(([k, l]) => pB('lkset', 'arrow:' + k, l, (lk.arrow || '') === k, k ? 'ico' : '')).join('')}${pB('lkflip', '', 'Turn round')}</div>`
+      + `<div class="prow"><span class="mono plab">Mark</span>${pB('lkbrk', '', 'Break', !!lk.brk)}${pB('lkset', 'q:' + (lk.q ? '' : '1'), 'Question', !!lk.q)}</div>`;
+    if (LP === 'lktext') pan = `<div class="prow"><input class="lkin" data-lk="${lk.id}" value="${esc(lk.label || '')}" aria-label="Words on the line" placeholder="Words on the line" maxlength="60"></div>`;
+    return bDockWrap(pan, row); }
+  // nothing picked: what I can add
+  if (!x) { row = dB('badd', 'text', 'type', 'Text') + dB('mbubble', '', 'circle-dot', 'Bubble') + `<label class="bdb" aria-label="Add photos" title="Add photos">${icon('image-plus', 19)}<span>Photo</span><input type="file" accept="image/*" multiple id="boardphoto" data-ref="${b.id}" hidden></label>` + dB('badd', 'swatch', 'swatch-book', 'Colour') + dB('mmulti', 'go', 'square-dashed-mouse-pointer', 'Select');
+    return bDockWrap('', row, true); }
+  // a text, photo or colour
+  if (x.t) {
+    if (x.lock) { row = dB('block', '', 'lock-open', 'Unlock') + dB('bdup', '', 'copy', 'Copy') + dB('bdelitem', '', 'trash', 'Delete', 'dang'); return bDockWrap('', row); }
+    const txt = x.t === 'text' || x.t === 'note';
+    row = (txt ? dB('bpanel', 'style', 'case-sensitive', 'Text', on('style')) + dB('bpanel', 'col', 'palette', 'Colour', on('col')) : '')
+      + (x.t === 'photo' ? dB('bpanel', 'frame', 'frame', 'Frame', on('frame')) : '') + (x.t === 'swatch' ? dB('bpanel', 'col', 'palette', 'Colour', on('col')) : '')
+      + dB('bpanel', 'arr', 'layers-2', 'Layer', on('arr')) + dB('bdup', '', 'copy', 'Copy') + dB('block', '', 'lock', 'Lock') + dB('bdelitem', '', 'trash', 'Delete', 'dang');
+    if (P === 'style' && txt) pan = `<div class="prow">${Object.keys(MB_FONTS).map((k) => pB('bfont', k, `<b style="font-family:${MB_FONTS[k][1]}">Aa</b> ${MB_FONTS[k][0]}`, (x.font || (x.t === 'note' ? 'hand' : 'serif')) === k)).join('')}</div>`
+      + `<div class="prow">${[['l', 'text-align-start'], ['c', 'text-align-center'], ['r', 'text-align-end']].map(([k, ic]) => pB('balign', k, icon(ic, 17), (x.al || 'l') === k, 'ico')).join('')}${pB('bbold', '1', '<b>B</b>', !!x.b, 'ico')}${pB('bital', '1', icon('italic', 17), !!x.i, 'ico')}<span class="pgap"></span>${pB('bsize', 'dn', icon('minus', 17), false, 'ico')}${pB('bsize', 'up', icon('plus', 17), false, 'ico')}</div>`
+      + `<div class="prow"><span class="mono plab">Turn into</span>${pB('bturn', 'bubble', icon('circle-dot', 16) + 'Bubble')}${x.t === 'note' ? pB('bturn', 'text', icon('type', 16) + 'Plain text') : ''}</div>`;
+    if (P === 'col' && txt) pan = bCF('Text', 'ink', x.ink, 'Auto') + bCF('Fill', 'fill', x.fill, 'None');
+    if (P === 'col' && x.t === 'swatch') pan = bCF('Colour', 'sw', x.col);
+    if (P === 'frame' && x.t === 'photo') pan = `<div class="prow wrap">${[['plain', 'Plain'], ['border', 'Border'], ['polaroid', 'Polaroid'], ['mat', 'Mat'], ['tape', 'Tape'], ['stamp', 'Stamp'], ['corners', 'Corners'], ['round', 'Rounded'], ['circle', 'Circle']].map(([k, l]) => pB('bframe', k, `<i class="fprev f-${k}"></i>${l}`, (x.frame || 'plain') === k)).join('')}</div>`;
+    if (P === 'arr') pan = `<div class="prow">${pB('barr', 'front', icon('bring-to-front', 17) + 'Front')}${pB('barr', 'fwd', icon('arrow-up', 17) + 'Up')}${pB('barr', 'bwd', icon('arrow-down', 17) + 'Down')}${pB('barr', 'back', icon('send-to-back', 17) + 'Back')}${x.r ? pB('barr', 'flat', icon('rotate-ccw', 17) + 'Straight') : ''}</div>`;
+    return bDockWrap(pan, row); }
+  // a bubble: the + round it adds a branch that way; the dock styles, links and moves it
+  const kids = b.items.some((i) => i.parent === x.id);
+  row = dB('bpanel', 'mstyle', 'palette', 'Style', on('mstyle')) + dB('mlinkgo', '', 'spline', 'Link') + (!x.parent ? dB('bpanel', 'mmap', 'network', 'Map', on('mmap')) : kids ? dB('mfold', '', x.fold ? 'chevrons-up-down' : 'chevrons-down-up', x.fold ? 'Open' : 'Fold') : '')
+    + dB('bpanel', 'mmore', 'ellipsis', 'More', on('mmore')) + dB('bdelitem', '', 'trash', 'Delete', 'dang');
+  if (P === 'mstyle') pan = mmStylePanel(b, [x]);
+  if (P === 'mmap' && !x.parent) { const lay = x.layout || 'both', th = x.theme || 'ink';
+    pan = `<div class="prow"><span class="mono plab">Spread</span>${[['both', 'Sides'], ['all', 'Four ways'], ['circle', 'Circle'], ['fan', 'Fan'], ['spiral', 'Spiral'], ['bloom', 'Bloom'], ['right', 'Right']].map(([k, l]) => pB('mlayout', k, l, lay === k)).join('')}</div>`
+      + `<div class="prow"><span class="mono plab">Colours</span>${Object.keys(MM_THEMES).map((k) => pB('mtheme', k, `<span class="mthd">${(k === 'ink' ? [...MM_THEMES.ink.g, '#6E685F'] : MM_THEMES[k].c.slice(0, 5)).map((c) => `<i style="background:${c}"></i>`).join('')}</span>${MM_THEMES[k].n}`, th === k)).join('')}</div>`
+      + `<div class="prow"><span class="mono plab">Size</span>${pB('mzoom', 'out', icon('minus', 17), false, 'ico')}${pB('mzoom', 'in', icon('plus', 17), false, 'ico')}${pB('mzoom', 'fit', 'Fit the board')}</div>`
+      + `<div class="prow"><span class="mono plab">Tidy</span>${pB('mspread', '', 'Spread evenly')}${pB('mfoldall', 'shut', 'Fold all')}${pB('mfoldall', 'open', 'Open all')}</div>`; }
+  if (P === 'mmore') { const L = x.parent ? mmLevel(b, x) : 0; const Lo = x.parent && mindLayout(b, rootOf(b, x.id)); const pp = (Lo && Lo.P[x.id]) || {}; const hz = pp.dir !== 'u' && pp.dir !== 'd';
+    const g = x.g && (b.groups || []).find((q) => q.id === x.g && q.parent === x.parent);
+    pan = (x.parent ? `<div class="prow"><span class="mono plab">Order</span>${pB('mmove', 'up', icon(hz ? 'arrow-up' : 'arrow-left', 17) + (hz ? 'Up' : 'Left'))}${pB('mmove', 'down', icon(hz ? 'arrow-down' : 'arrow-right', 17) + (hz ? 'Down' : 'Right'))}${L > 1 ? pB('mmove', 'out', icon('corner-left-up', 17) + 'Level up') : ''}</div>` : '')
+      + (g ? `<div class="prow"><span class="mono plab">In list</span>${pB('mgset', 'ls:list', 'List', g.ls !== 'row')}${pB('mgset', 'ls:row', 'Row', g.ls === 'row')}${['l', 'u', 'd', 'r'].map((k) => pB('mgset', 'dir:' + k, icon({ l: 'arrow-left', u: 'arrow-up', d: 'arrow-down', r: 'arrow-right' }[k], 17), g.dir === k, 'ico')).join('')}${pB('mgset', 'out', 'Leave')}</div>` : '')
+      + `<div class="prow"><span class="mono plab">Add</span>${pB('mnewlist', '', icon('list-plus', 17) + 'A list under it')}${pB('mselect', 'branch', icon('square-dashed-mouse-pointer', 16) + (x.parent ? 'Pick its branch' : 'Pick the map'), false, kids ? '' : 'off')}</div>`
+      + (x.parent ? `<div class="prow"><span class="mono plab">Place</span>${pB('mplace', 'tree', 'In the map', !x.free)}${pB('mplace', 'free', 'Where I drop it', !!x.free)}${pB('mplace', 'own', 'Own map')}</div>` : '')
+      + `<div class="prow"><span class="mono plab">Turn into</span>${pB('bturn', 'text', icon('type', 16) + 'Text', false, kids ? 'off' : '')}</div>`; }
+  return bDockWrap(pan, row); }
 
 // the style panel for one or several bubbles: Shape, Colours, Text, Saved
 const MM_FILLS = ['', '#FFFFFF', '#FAF8F4', '#F6E7A6', '#F6D5CF', '#D9E8D3', '#D6E3F0', '#E6DCF0', '#F3E1C7', '#23211E'];
 const MM_INKS = ['', '#23211E', '#6E685F', '#B5623E', '#C98A2E', '#5F8A5A', '#4F78A8', '#8A62A6', '#E8457F', '#FAF8F4'];
-function mmStylePanel(b, xs) { const x = xs[0] || {}; const st = x.st || {}; const T = S.bStab || 'shape'; const tab = (k, l) => pB('mstab', k, l, T === k);
+function mmStylePanel(b, xs) { const x = xs[0] || {}; const st = x.st || {}; const T = S.bStab || 'shape'; const tab = (k, l) => pB('mstab', k, l, T === k, 'btab');
   const dots = (k, list) => list.map((c) => dot('mst', k + ':' + c, c || 'transparent', (st[k] || '') === c, c ? '' : 'none')).join('');
   const dfPill = !!x.id && !x.parent && x.pill && !st.shape && !mmBox(st); // a first bubble is a pill until I style it
   let body = '';
@@ -195,7 +190,7 @@ function mmStylePanel(b, xs) { const x = xs[0] || {}; const st = x.st || {}; con
   if (T === 'text') body = `<div class="prow">${Object.keys(MM_FCSS).map((k) => pB('mst', 'font:' + k, `<b style="font-family:${MM_FCSS[k]}">Aa</b> ${{ sans: 'Sans', serif: 'Serif', hand: 'Hand', mono: 'Mono' }[k]}`, (st.font || 'sans') === k)).join('')}</div>`
     + `<div class="prow"><span class="mono plab">Size</span>${pB('mst', 'fs:-', icon('minus', 16), false, 'ico')}<span class="mono plab">${Math.round(st.fs || 0) || 'Auto'}</span>${pB('mst', 'fs:+', icon('plus', 16), false, 'ico')}${pB('mst', 'b:1', '<b>B</b>', !!st.b, 'ico')}${pB('mst', 'i:1', icon('italic', 17), !!st.i, 'ico')}</div>`;
   if (T === 'saved') { const L = M.bubbleStyles || []; body = `<div class="prow wrap">${L.map((q) => `<span class="bssv"><button class="bssw" data-a="mstuse" data-v="${q.id}" style="${mmStyleCss(Object.assign({ shape: 'round' }, q.st), 1).slice(1)}">Aa</button><button class="bssx" data-a="mstdel" data-v="${q.id}" aria-label="Delete this style">${icon('x', 12)}</button></span>`).join('')}${pB('mstsave', '', icon('plus', 16) + 'Save this look', false, x.st ? '' : 'off')}</div>`; }
-  return `<div class="prow">${tab('shape', 'Shape')}${tab('col', 'Colours')}${tab('text', 'Text')}${tab('saved', 'Saved')}${pB('mst', 'reset', 'Plain')}</div><div class="bstb">${body}</div>`; }
+  return `<div class="prow">${tab('shape', 'Shape')}${tab('col', 'Colours')}${tab('text', 'Text')}${tab('saved', 'Saved')}<span class="pgap"></span>${pB('mst', 'reset', 'Clear style')}</div><div class="bstb">${body}</div>`; }
 const mmGrpRow = (b, x) => { const g = x.g && (b.groups || []).find((q) => q.id === x.g && q.parent === x.parent);
   return (g ? `<div class="prow"><span class="mono plab">In list</span>${g ? pB('mgset', 'ls:list', 'List', g.ls !== 'row') + pB('mgset', 'ls:row', 'Row', g.ls === 'row') + ['l', 'u', 'd', 'r'].map((k) => pB('mgset', 'dir:' + k, icon({ l: 'arrow-left', u: 'arrow-up', d: 'arrow-down', r: 'arrow-right' }[k], 17), g.dir === k, 'ico')).join('') + pB('mgset', 'out', 'Leave') : ''}</div>` : '') + `<div class="prow">${pB('mmulti', 'go', icon('list-plus', 17) + 'New list')}</div>`; };
 const mmLsRow = (x) => `<div class="prow"><span class="mono plab">Lists</span>${[['', 'Curves'], ['list', 'List'], ['row', 'Row']].map(([k, l]) => pB('mls', k, l, (x.ls || '') === k)).join('')}</div>`;
@@ -253,7 +248,15 @@ function bMaps() { bRowsMore(); const bw = $('#mbwrap'); const cv = bw && bw.que
         + `<rect class="mblh end" data-lk="${l.id}" data-h="a" x="${ax - 5}" y="${ay - 5}" width="10" height="10" rx="2" fill="${c}" stroke="${bg}" stroke-width="1.5"/><rect class="mblh end" data-lk="${l.id}" data-h="b" x="${bx - 5}" y="${by - 5}" width="10" height="10" rx="2" fill="${c}" stroke="${bg}" stroke-width="1.5"/>`
         + `<circle class="mblh mid" data-lk="${l.id}" data-h="m" cx="${mx}" cy="${my}" r="7.5" fill="${c}" stroke="${bg}" stroke-width="2"/>`;
       return out; }).join('');
-    sv.innerHTML = (defs ? `<defs>${defs}</defs>` : '') + body; }); bArrows(); bBreaks(); }
+    sv.innerHTML = (defs ? `<defs>${defs}</defs>` : '') + body; }); bArrows(); bBreaks(); bPlus(); }
+// the picked bubble shows a + on each open side: tap one to grow a branch that way (2026-12-01, replaces the Branch panel)
+function bPlus() { document.querySelectorAll('.bplus').forEach((n) => n.remove()); const b = curBoard(); if (!b || S.bVw || S.bMulti || S.bLink || S.bLines || S.bLk) return;
+  const x = S.bSel && b.items.find((i) => i.id === S.bSel); if (!x || x.t) return; const bd = document.querySelector('.mbwrap .mboard'); const n = bd && bd.querySelector(`.mmn[data-id="${x.id}"]`); if (!n || n.querySelector('.mmt').isContentEditable) return;
+  const Lo = x.parent && mindLayout(b, rootOf(b, x.id)); const p = (Lo && Lo.P[x.id]) || {}; let back = null;
+  if (x.parent && !p.free && !p.rad) back = p.el ? (p.el.mx > 0 ? 'l' : 'r') : p.bus ? (p.vs > 0 ? 'u' : 'd') : p.vs ? (p.vs > 0 ? 'u' : 'd') : p.side > 0 ? 'l' : p.side < 0 ? 'r' : null;
+  const B = bd.getBoundingClientRect(), r = n.getBoundingClientRect(); const cx = r.left - B.left + r.width / 2, cy = r.top - B.top + r.height / 2, sm = (S.bZoom || 1) < 0.75, gap = sm ? 13 : 15;
+  const at = { l: [r.left - B.left - gap, cy], r: [r.right - B.left + gap, cy], u: [cx, r.top - B.top - gap], d: [cx, r.bottom - B.top + gap] };
+  bd.insertAdjacentHTML('beforeend', ['l', 'u', 'd', 'r'].filter((k) => k !== back).map((k) => `<button class="bplus" data-a="mplus" data-ref="${x.id}" data-v="${k}" style="left:${at[k][0]}px;top:${at[k][1]}px;--ps:${sm ? 16 : 20}px;--bc:${n.style.getPropertyValue('--bc') || '#9A9387'}" aria-label="New branch ${{ l: 'to the left', r: 'to the right', u: 'above', d: 'below' }[k]}">${icon('plus', 14, 2.2)}</button>`).join('')); }
 // a break in a line: where an argument doesn't follow, the line has a gap with a slash through it and my note beside it
 function bBreaks() { const NS = 'http://www.w3.org/2000/svg', RC = '#C2453A';
   document.querySelectorAll('.mbwrap .mmbrk, .mboard .mmbrk').forEach((n) => n.remove());
@@ -328,10 +331,27 @@ function bSetZoom(z, cx, cy) { const w = $('#mbwrap'), m = $('#main'); const bd 
   const ux = (cx - R.left) / W, uy = (cy - R.top) / W; S.bZoom = z; w.style.setProperty('--z', z); bMaps();
   const R2 = bd.getBoundingClientRect(), W2 = bd.clientWidth; w.scrollLeft += R2.left + ux * W2 - cx; if (m) m.scrollTop += R2.top + uy * W2 - cy; S.bSL = w.scrollLeft;
   const lab = document.querySelector('.bzm .bzp'); if (lab) lab.textContent = Math.round(z * 100) + '%'; }
+// show the whole board: zoom so everything on it fits between the header and the dock (never past 100%) and centre it;
+// tapping the % again when it already fits goes back to 100% (2026-12-01)
+function bFit(toggle) { const w = $('#mbwrap'), m = $('#main'); const bd = w && w.querySelector('.mboard'); if (!bd || !m) return;
+  const els = [...bd.querySelectorAll('.mbi, .mmn')]; if (!els.length) { bSetZoom(1); return; }
+  const z0 = S.bZoom || 1, wr = w.getBoundingClientRect(), hd = document.querySelector('.bhd'), dk = document.querySelector('#bdock .bdrow');
+  const top = Math.max(wr.top, hd ? hd.getBoundingClientRect().bottom : 0), bot = Math.min(innerHeight, dk ? dk.getBoundingClientRect().top : innerHeight);
+  let l = 1e9, t = 1e9, r = -1e9, bt = -1e9; els.forEach((n) => { const q = n.getBoundingClientRect(); l = Math.min(l, q.left); t = Math.min(t, q.top); r = Math.max(r, q.right); bt = Math.max(bt, q.bottom); });
+  let z = Math.max(BZ[0], Math.min(1, (wr.width - 32) / ((r - l) / z0), (bot - top - 40) / ((bt - t) / z0)));
+  if (toggle && Math.abs(z0 - z) < 0.02) z = 1;
+  bSetZoom(z, (l + r) / 2, (t + bt) / 2);
+  let l2 = 1e9, t2 = 1e9, r2 = -1e9, b2 = -1e9; els.forEach((n) => { const q = n.getBoundingClientRect(); l2 = Math.min(l2, q.left); t2 = Math.min(t2, q.top); r2 = Math.max(r2, q.right); b2 = Math.max(b2, q.bottom); });
+  const fitsW = r2 - l2 <= wr.width - 16, fitsH = b2 - t2 <= bot - top - 16;
+  w.scrollLeft += fitsW ? (l2 + r2) / 2 - (wr.left + wr.width / 2) : l2 - wr.left - 16; m.scrollTop += fitsH ? (t2 + b2) / 2 - (top + bot) / 2 : t2 - top - 20; S.bSL = w.scrollLeft; }
+// where I was looking on each board, for this visit, so going back to a board keeps my place
+function bKeepView() { const w = $('#mbwrap'), m = $('#main'); if (!S.board || !w || !m) return; (S.bViews = S.bViews || {})[S.board] = { z: S.bZoom || 1, sl: w.scrollLeft, st: m.scrollTop }; }
+function bOpenView(id) { const v = (S.bViews || {})[id]; const w = $('#mbwrap'), m = $('#main'); if (!w || !m) return;
+  if (v) { bSetZoom(v.z); w.scrollLeft = v.sl; m.scrollTop = v.st; S.bSL = w.scrollLeft; } else bFit(false); }
 function moodWidth() { const m = document.querySelector('.mbwrap .mboard'); return m ? m.clientWidth : 340; }
 const bTopZ = (b) => Math.max(0, ...b.items.map((x) => x.z || 1));
 function bEmptySpot(w, h, near, skip) { const bd = document.querySelector('.mbwrap .mboard'), m = $('#main'); if (!bd) return null; const R = bd.getBoundingClientRect(), W = bd.clientWidth;
-  const rs = [...bd.querySelectorAll(':scope > *:not(svg):not(.mbmap), .mmn')].filter((e) => !skip || !skip.contains(e)).map((e) => { const r = e.getBoundingClientRect(); return { l: r.left - R.left, t: r.top - R.top, r: r.right - R.left, b: r.bottom - R.top }; }).filter((r) => r.r > r.l);
+  const rs = [...bd.querySelectorAll(':scope > *:not(svg):not(.mbmap):not(.bplus), .mmn')].filter((e) => !skip || !skip.contains(e)).map((e) => { const r = e.getBoundingClientRect(); return { l: r.left - R.left, t: r.top - R.top, r: r.right - R.left, b: r.bottom - R.top }; }).filter((r) => r.r > r.l);
   bd.querySelectorAll('.mbmap path, .mblinks path').forEach((pa) => { if (skip && skip.line && skip.line(pa)) return; let L = 0; try { L = pa.getTotalLength(); } catch (e) { return; } const M = pa.getScreenCTM(); if (!M) return;
     for (let i = 0; i <= L; i += 12) { const q = pa.getPointAtLength(i), x = M.a * q.x + M.c * q.y + M.e - R.left, y = M.b * q.x + M.d * q.y + M.f - R.top; rs.push({ l: x - 2, r: x + 2, t: y - 2, b: y + 2 }); } });
   const mr = m ? m.getBoundingClientRect() : { top: 0, bottom: innerHeight }; const top = Math.max(10, mr.top - R.top + 20), bot = Math.max(top + 40, Math.min(bd.clientHeight, mr.bottom - R.top) - 150);
@@ -396,16 +416,16 @@ document.addEventListener('pointerup', bPanEnd); document.addEventListener('poin
 document.addEventListener('wheel', (e) => { if (!(e.target.closest && e.target.closest('#mbwrap'))) return; if (!(e.ctrlKey || e.metaKey)) return; e.preventDefault();
   bSetZoom((S.bZoom || 1) * Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.01)), e.clientX, e.clientY); }, { passive: false });
 document.addEventListener('scroll', (e) => { if (e.target && e.target.id === 'mbwrap') S.bSL = e.target.scrollLeft; }, true);
-function bPick(id) { S.bSel = id; S.bPanel = null; document.querySelectorAll('.mbi.sel,.mmn.sel').forEach((n) => n.classList.remove('sel')); const n = document.querySelector(`.mbi[data-id="${id}"],.mmn[data-id="${id}"]`); if (n) n.classList.add('sel'); bToolsOnly(); }
+function bPick(id) { if (S.bLines || S.bLk || S.bLink) { S.bLines = null; S.bLk = null; S.bLink = null; S.bLnMulti = false; S.bLnMove = false; S.bSel = id; S.bPanel = null; render(); return; } S.bSel = id; S.bPanel = null; document.querySelectorAll('.mbi.sel,.mmn.sel').forEach((n) => n.classList.remove('sel')); const n = document.querySelector(`.mbi[data-id="${id}"],.mmn[data-id="${id}"]`); if (n) n.classList.add('sel'); bToolsOnly(); }
 document.addEventListener('pointerdown', (e) => {
   const cv = e.target.closest && e.target.closest('.mbwrap .mbcanvas'); if (!cv) return; const board = cv.querySelector('.mboard'); if (!board) return;
-  if (e.target.closest('.mmn,.mmc,.mblk,.mblh,.mmhit,.mmsnap')) return; // map words and connections handle themselves
+  if (e.target.closest('.mmn,.mmc,.mblk,.mblh,.mmhit,.mmsnap,.bplus')) return; // map words, connections and the + handles handle themselves
   const box = e.target.closest('.mbi'); const b = curBoard(); if (!b) return;
   if (document.activeElement && document.activeElement.isContentEditable && !(box && box.contains(document.activeElement))) document.activeElement.blur();
   const W = board.clientWidth;
   if (!box) { // tap on the empty board: let go of the picked thing; a double tap writes text there
     const R = board.getBoundingClientRect(); const pt = { x: (e.clientX - R.left) / W, y: (e.clientY - R.top) / W }; const now = Date.now();
-    if (bTap && now - bTap.t < 350 && Math.hypot(pt.x - bTap.x, pt.y - bTap.y) < 0.04) { bTap = null; e.preventDefault(); mSkip = true; setTimeout(() => { mSkip = false; }, 450); /* the click that follows lands on the new bubble: it mustn't count as a tap for a map tool (the owner, 2026-11-13) */ if (S.bMap) bBubbleAt(b, pt); else bAdd('text', pt); return; }
+    if (bTap && now - bTap.t < 350 && Math.hypot(pt.x - bTap.x, pt.y - bTap.y) < 0.04) { bTap = null; e.preventDefault(); mSkip = true; setTimeout(() => { mSkip = false; }, 450); /* the click that follows lands on the new bubble: it mustn't count as a tap for a map tool (the owner, 2026-11-13) */ if (bDblKind(b) === 'bubble') bBubbleAt(b, pt); else bAdd('text', pt); return; }
     bTap = { t: now, ...pt }; bPanStart(e); if (S.bSel || S.bPanel || S.bLink || S.bLk || S.bMulti || S.bLines) { S.bSel = null; S.bPanel = null; S.bLink = null; S.bLk = null; S.bMulti = null; S.bLines = null; S.bLnMulti = false; render(); } return; }
   if (e.target.closest('.mbtx') && e.target.closest('.mbtx').isContentEditable) return; // typing
   const x = b.items.find((i) => i.id === box.dataset.id); if (!x) return;
@@ -443,8 +463,8 @@ document.addEventListener('pointerup', () => { const d = bDrag; if (!d) return; 
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && e.target.classList && e.target.classList.contains('mbtx') && e.target.isContentEditable) { e.preventDefault(); e.target.blur(); } });
 document.addEventListener('focusout', (e) => { if (e.target.classList && e.target.classList.contains('mbtx') && e.target.isContentEditable) bEndText(e.target); });
 // redraw only the header and the dock when the picked thing changes, so a drag can carry on
-function bToolsOnly() { const b = curBoard(); if (!b) return; const w = document.createElement('div'); w.innerHTML = renderBoard();
-  ['.bhd', '.bdock'].forEach((q) => { const o = document.querySelector(q), n = w.querySelector(q); if (o && n) o.replaceWith(n); }); bRowsMore(); }
+function bToolsOnly() { const b = curBoard(); if (!b) return; const w = document.createElement('div'); w.innerHTML = renderBoard(true);
+  ['.bhd', '.bdock'].forEach((q) => { const o = document.querySelector(q), n = w.querySelector(q); if (o && n) o.replaceWith(n); }); bRowsMore(); bPlus(); }
 // a row of choices that runs past the edge fades out there, so I can see there is more to scroll to
 function bRowsMore() { document.querySelectorAll('#bdock .prow, #bdock .bdrow').forEach((r) => r.classList.toggle('more', r.scrollWidth - r.clientWidth - r.scrollLeft > 4)); }
 addEventListener('scroll', (e) => { const r = e.target; if (r && r.classList && (r.classList.contains('prow') || r.classList.contains('bdrow')) && r.closest('#bdock')) r.classList.toggle('more', r.scrollWidth - r.clientWidth - r.scrollLeft > 4); }, true);
@@ -491,7 +511,12 @@ const mmCount = (b, id) => mmKids(b, id).reduce((a, k) => a + 1 + mmCount(b, k.i
 const MMD = { r: 'Right', l: 'Left', u: 'Up', d: 'Down' };
 const mmDir = (k) => k.dir || (k.side === 1 ? 'r' : k.side === -1 ? 'l' : '');
 // a board can hold several maps: every item without a parent is the centre of its own map
-function mindLayout(b, only) {
+const MM_LC = new Map();
+function mindLayout(b, only) { const key = (only ? only.id : '*') + '|' + JSON.stringify(b.items) + '|' + JSON.stringify(b.groups || null) + '|' + (b.layout || '') + (b.theme || '');
+  const hit = MM_LC.get(key); if (hit) return hit; const out = mindLayout0(b, only); if (MM_LC.size > 60) MM_LC.delete(MM_LC.keys().next().value); MM_LC.set(key, out); return out; }
+// words are measured with the font, so once a font arrives the remembered layouts are measured again
+if (document.fonts) { document.fonts.addEventListener('loadingdone', () => { MM_LC.clear(); moodThumbC.clear(); }); document.fonts.ready.then(() => { MM_LC.clear(); moodThumbC.clear(); if (S.nbView === 'board' && S.area === 'notebook' && !(document.activeElement && document.activeElement.isContentEditable)) render(); }); }
+function mindLayout0(b, only) {
   const roots = only ? [only] : mapRoots(b); if (!roots.length) return null;
   const P = {}, col = {}; let yb = null; const trees = [];
   roots.forEach((root) => { const t = treeLayout(b, root, P, col); trees.push(t);
@@ -744,8 +769,8 @@ function mmSnapAts(q, side, shp) { const round = shp === 'circle' || shp === 'pi
 // which bubble shows snap points now, and what tapping one does
 function bSnapTarget(b) { const sel = S.bSel && b.items.find((i) => i.id === S.bSel);
   if (sel && !sel.t && S.bPanel === 'mdir') return { on: sel.id, sides: ['l', 'u', 'd', 'r'], mode: 'new', cur: S.bNewPt && S.bNewPt.on === sel.id ? [S.bNewPt.side, S.bNewPt.v] : null };
-  if (S.bMulti) { const first = b.items.find((i) => S.bMulti.includes(i.id) && i.parent); const par = S.bGpar || (first && first.parent); if (par && S.bPanel !== 'mstyle') return { on: par, sides: ['l', 'u', 'd', 'r'], mode: 'grp', cur: S.bGdir ? [S.bGdir, S.bGat || 0] : null }; }
-  const L = S.bLines || []; if (L.length !== 1) return null; const k = L[0];
+  if (S.bMulti) return null; // (2026-12-01) no direction dots while picking several: a new list grows the usual way, and its Ends can move it after
+  const L = S.bLines || []; if (L.length !== 1 || S.bPanel !== 'lnends') return null; const k = L[0]; // a line's start points show only in its Ends
   if (k.startsWith('g:')) { const g = (b.groups || []).find((q) => 'g:' + q.id === k); if (!g) return null; const Lo = mindLayout(b, rootOf(b, g.parent)); const jp = Lo && Lo.P[k]; const sd = g.dir || (jp ? (jp.fan ? (jp.side > 0 ? 'r' : 'l') : jp.vs > 0 ? 'd' : 'u') : 'd'); return { on: g.parent, sides: ['l', 'u', 'd', 'r'], mode: 'g', key: k, cur: [sd, g.at || 0] }; }
   const x = b.items.find((i) => i.id === k); if (!x || !x.parent) return null; const Lo = mindLayout(b, rootOf(b, x.id)); const p = Lo && Lo.P[x.id]; if (!p) return null;
   if (x.g) { const sd = p.el ? (p.el.mx > 0 ? 'l' : 'r') : p.bus ? (p.vs > 0 ? 'u' : 'd') : null; return sd ? { on: x.id, sides: [sd], mode: 'm', key: k, cur: [sd, x.mat || 0] } : null; }
@@ -929,6 +954,7 @@ document.addEventListener('keydown', (e) => { const b = curBoard(); if (!b || S.
   if (a && (a.isContentEditable || a.tagName === 'INPUT' || a.tagName === 'TEXTAREA')) return; if ($('#layer') && $('#layer').innerHTML.trim()) return;
   const k = e.key, mod = e.ctrlKey || e.metaKey;
   if (mod && (k === 'z' || k === 'Z')) { e.preventDefault(); bUndo(e.shiftKey); return; } if (mod && k === 'y') { e.preventDefault(); bUndo(true); return; }
+  if (k === 'Escape' && (S.bLines || S.bLk || S.bLink || S.bMulti || S.bSel)) { S.bSel = S.bPanel = S.bLink = S.bMulti = S.bLines = S.bLk = null; S.bLnMulti = S.bLnMove = false; render(); return; }
   const x = selItem(); if (!x) return; const btn = (q) => { const el = document.querySelector(`#bdock [data-a="${q}"]`); if (el) el.click(); };
   if (k === 'Delete' || k === 'Backspace') { e.preventDefault(); btn('bdelitem'); return; }
   if (k === 'Escape') { S.bSel = null; S.bPanel = null; S.bLink = null; S.bMulti = null; render(); return; }
@@ -945,21 +971,24 @@ function boardAction(act, a, ref, v) {
     case 'bnewopen': S.bNewOpen = !S.bNewOpen; render(); return true;
     case 'bnew': { S.bNewOpen = false; if (S.area !== 'notebook') { S.sheet = null; S.area = 'notebook'; S.insOn = false; S.nbView = 'home'; } const id = uid('bd'); const nb = { id, kind: 'mood', title: '', upd: Date.now(), items: [] };
       change(() => { boards().push(nb); }, null, false); S.bBack = S.nbView || 'home'; S.nbView = 'board'; S.board = id; S.bSel = null; S.bPanel = null; render(); $('#main').scrollTop = 0; const t = $('#btitle'); if (t) t.focus(); return true; }
-    case 'bdopen': S.bBack = S.nbView === 'board' ? (S.bBack || 'home') : (S.nbView || 'home'); S.nbView = 'board'; S.board = ref; S.bZoom = 1; S.bSL = 0; S.bSel = null; S.bMenu = false; S.bPanel = null; render(); $('#main').scrollTop = 0; return true;
-    case 'bback': { const t = $('#btitle'); if (t && b && t.value.trim() !== (b.title || '')) { b.title = t.value.trim(); bTouch(b); save(); }
+    case 'bdopen': if (S.nbView === 'board') bKeepView(); requestAnimationFrame(() => requestAnimationFrame(() => bOpenView(ref))); S.bBack = S.nbView === 'board' ? (S.bBack || 'home') : (S.nbView || 'home'); S.nbView = 'board'; S.board = ref; S.bZoom = 1; S.bSL = 0; S.bSel = null; S.bMenu = false; S.bPanel = null; render(); $('#main').scrollTop = 0; return true;
+    case 'bback': { bKeepView(); S.bVw = false; const t = $('#btitle'); if (t && b && t.value.trim() !== (b.title || '')) { b.title = t.value.trim(); bTouch(b); save(); }
       if (b && !b.items.length && !b.title) { M.boards = boards().filter((x) => x !== b); save(); }
       if (!bBackTo()) { S.nbView = S.bBack || 'home'; S.board = null; } S.bSel = null; S.bMenu = false; S.bPanel = null; render(); return true; }
     case 'bmenu': S.bMenu = !S.bMenu; render(); return true;
     case 'bpng': S.bMenu = false; bPng(); return true;
-    case 'bzoom': bSetZoom(v === 'in' ? (S.bZoom || 1) * 1.25 : v === 'out' ? (S.bZoom || 1) / 1.25 : 1); return true;
+    case 'bzoom': if (v === 'fit') bFit(true); else bSetZoom(v === 'in' ? (S.bZoom || 1) * 1.25 : v === 'out' ? (S.bZoom || 1) / 1.25 : 1); return true;
+    case 'mselnone': S.bMulti = []; render(); return true;
+    case 'mnewlist': { const x = selItem(); if (!x || x.t || !b) return true; const bf = bState(b); S.bPanel = null; bPinSibs(b, { on: x.id }); bPinKids(b, x); mmNew(x.id, null, null, bListFor(b, x.id)); S.bEditBefore = bf; return true; }
+    case 'mplus': { const x = b && b.items.find((i) => i.id === ref); if (!x || x.t) return true; S.bPanel = null; bPinSibs(b, { on: x.id }); bPinKids(b, x); mmNew(x.id, null, v || null); return true; }
     case 'bdel': { S.bMenu = false; if (!bBackTo()) { S.nbView = S.bBack || 'home'; S.board = null; } change(() => { M.boards = boards().filter((x) => x !== b); }, 'Board deleted'); return true; }
     case 'bdupboard': { if (!b) return true; const c = JSON.parse(JSON.stringify(b)); c.id = uid('bd'); c.upd = Date.now(); c.title = boardTitle(b) + ' (copy)';
       S.bMenu = false; change(() => { boards().push(c); }, 'Board copied'); S.board = c.id; S.bSel = null; render(); return true; }
-    case 'bvw': S.bVw = !S.bVw; S.bSel = S.bMulti = S.bLines = S.bLk = S.bLink = S.bPanel = null; S.bLnMulti = false; render(); return true;
+    case 'bvw': S.bMenu = false; S.bVw = !S.bVw; S.bSel = S.bMulti = S.bLines = S.bLk = S.bLink = S.bPanel = null; S.bLnMulti = false; render(); return true;
     case 'bundo': bUndo(false); return true;
     case 'bredo': bUndo(true); return true;
-    case 'bpanel': { const was = S.bPanel; S.bPanel = S.bPanel === v ? null : v; if (v === 'mdir' || was === 'mdir' || S.bMulti) render(); else bToolsOnly(); return true; }
-    case 'badd': bAdd(v); return true;
+    case 'bpanel': { const was = S.bPanel; S.bPanel = S.bPanel === v ? null : v; if (v === 'lnends' || was === 'lnends' || S.bMulti) render(); else bToolsOnly(); return true; }
+    case 'badd': if (b && v === 'text') (S.bLastAdd = S.bLastAdd || {})[b.id] = 'text'; bAdd(v); return true;
     case 'bbg': bMut((bb) => { bb.bg = v === 'paper' ? undefined : v; }); return true;
     case 'bpat': bMut((bb) => { bb.pat = v === 'none' ? undefined : v; }); return true;
     case 'bsnap': if (b) { b.snap = b.snap === false ? undefined : false; save(); render(); } return true;
@@ -987,9 +1016,9 @@ function boardAction(act, a, ref, v) {
     case 'mgrow': bMut((bb, x) => { if (!x) return; delete x.side; if (v) x.dir = v; else delete x.dir; }); requestAnimationFrame(() => S.bSel && mmCentre(S.bSel)); return true;
     case 'mtheme': bMut((bb, x) => { const r = x && rootOf(bb, x.id); if (r) r.theme = v === 'ink' ? undefined : v; }); return true;
     case 'mnewmap': { if (!b) return true; const before = bState(b); const id = uid('mn'); const sp = bEmptySpot(170, 60) || { x: 0.5, y: viewTop() + 0.1 }; b.items.push({ id, text: '', parent: null, x: sp.x, y: sp.y, k: 1, z: bTopZ(b) + 1 }); bTouch(b); S.bSel = id; S.bPanel = null; render(); mmEdit(id, before); return true; }
-    case 'mlinkgo': { if (S.bLink) { S.bLink = null; S.bPanel = null; render(); return true; } const lb = curBoard(); S.bLink = S.bSel; S.bPanel = lb && (lb.links || []).some((l) => l.a === S.bSel || l.b === S.bSel) ? 'mlink' : null; render(); return true; }
+    case 'mlinkgo': { if (S.bLink) { S.bSel = S.bLink; S.bLink = null; S.bPanel = null; render(); return true; } S.bLink = S.bSel; S.bPanel = null; render(); return true; }
     case 'mlinkdel': bMut((bb) => { bb.links = (bb.links || []).filter((l) => l.id !== v); }); return true;
-    case 'mbubble': { if (!b) return true; const sp = bEmptySpot(130, 44) || { x: 0.5, y: viewTop() + 0.1 }; bBubbleAt(b, sp); return true; }
+    case 'mbubble': { if (!b) return true; (S.bLastAdd = S.bLastAdd || {})[b.id] = 'bubble'; const sp = bEmptySpot(130, 44) || { x: 0.5, y: viewTop() + 0.1 }; bBubbleAt(b, sp); return true; }
     case 'mbubble0': { if (!b) return true; const before = bState(b); const id = uid('mn'); const sp = bEmptySpot(130, 44) || { x: 0.5, y: viewTop() + 0.1 }; b.items.push({ id, text: '', parent: null, pill: true, x: sp.x, y: sp.y, k: 1, z: bTopZ(b) + 1 }); bTouch(b); S.bSel = id; S.bPanel = null; render(); mmEdit(id, before); return true; }
     case 'mplace': { const x = selItem(); if (!x || !x.parent) return true;
       if (v === 'tree') { bMut((bb, it) => { delete it.free; delete it.dx; delete it.dy; delete it.fside; }); return true; }
@@ -1006,7 +1035,7 @@ function boardAction(act, a, ref, v) {
     case 'lkflip': bMut((bb) => { const l = (bb.links || []).find((q) => q.id === S.bLk); if (l) { const t = l.a; l.a = l.b; l.b = t; } }); return true;
     case 'lkdel': S.bLk = null; bMut((bb) => { bb.links = (bb.links || []).filter((l) => l.id !== v); }); return true;
     case 'bpanmin': S.bPanMin = !S.bPanMin; render(); return true;
-    case 'mmulti': if (v === 'go') { S.bGpar = S.bSel; S.bMulti = []; S.bSelMode = 'one'; S.bSel = null; S.bPanel = null; S.bLk = null; S.bLink = null; } else { S.bMulti = null; S.bGpar = null; } render(); return true;
+    case 'mmulti': if (v === 'go') { S.bGpar = null; S.bMulti = []; S.bSelMode = S.bSelMode || 'one'; S.bSel = null; S.bPanel = null; S.bLk = null; S.bLink = null; } else { S.bMulti = null; S.bGpar = null; } render(); return true;
     case 'mgdir': S.bGdir = v || undefined; S.bGat = undefined; render(); return true;
     case 'mgrp': { let ids = (S.bMulti || []).filter((id) => b.items.some((i) => i.id === id && !i.t)); if (!ids.length) return true;
       { const it = (id) => b.items.find((i) => i.id === id); const sel = new Set(ids); const tops = ids.filter((id) => !it(id).parent || !sel.has(it(id).parent)); // a picked word with its own picked branches: those branches become its list
@@ -1070,7 +1099,7 @@ function boardAction(act, a, ref, v) {
       if (S.bTool === 'bub' && !S.bMulti && !S.bSel) { S.bPaint = { st: qs }; bToolsOnly(); return true; } const ids = S.bMulti ? S.bMulti.slice() : S.bSel ? [S.bSel] : [];
       bMut((bb) => ids.forEach((id) => { const x = bb.items.find((i) => i.id === id && !i.t); if (x) x.st = bStFull(qs); })); return true; }
     case 'mstdel': M.bubbleStyles = (M.bubbleStyles || []).filter((k) => k.id !== v); save(); bToolsOnly(); return true;
-    case 'mselect': { const x = selItem(); if (!x || !b) return true; let ids = [x.id];
+    case 'mselect': { const x = selItem(); if (!x || !b) return true; let ids = [x.id]; S.bSelMode = v === 'branch' ? 'branch' : 'one';
       const desc = (id) => b.items.filter((i) => i.parent === id && !i.t).forEach((k) => { ids.push(k.id); desc(k.id); });
       if (v === 'branch') desc(x.id);
       if (v === 'list' && x.g) ids = b.items.filter((i) => i.g === x.g && i.parent === x.parent).map((i) => i.id);
@@ -1103,6 +1132,7 @@ function bMeasure() { const b = curBoard(); if (!b) return; const W = moodWidth(
 document.addEventListener('click', (e) => { if (mSkip) { mSkip = false; return; } const n = e.target.closest && e.target.closest('.mbmap .mmn');
   if (!n || e.target.closest('.mmc')) return;
   const id = n.dataset.id; if (n.querySelector('.mmt').isContentEditable) return;
+  if (S.bLnMove && (S.bLines || []).length === 1) { bLnMoveTo(id); return; }
   if (S.bLink) { const from = S.bLink; if (from === id) { S.bLink = null; render(); return; } bMut((bb) => { bb.links = bb.links || []; const ex = bb.links.find((l) => (l.a === from && l.b === id) || (l.a === id && l.b === from)); if (ex) S.bLk = ex.id; else { const nl = Object.assign({ id: uid('lk'), a: from, b: id }, S.bLkSty || {}); bb.links.push(nl); S.bLk = nl.id; } }); S.bLink = null; S.bSel = null; S.bPanel = null; render(); return; }
   if (S.bMulti || e.shiftKey) { const L = S.bMulti || (S.bSel && S.bSel !== id ? [S.bSel] : []); if (!S.bMulti) S.bGpar = null; if (id === S.bGpar) return; const bb = curBoard(); const md = S.bMulti ? S.bSelMode || 'one' : 'one'; let add = [id]; const me = bb.items.find((i) => i.id === id);
     const desc = (q) => bb.items.filter((i) => i.parent === q && !i.t).forEach((k) => { add.push(k.id); desc(k.id); });
@@ -1120,7 +1150,7 @@ document.addEventListener('pointerdown', (e) => { const btn = e.target.closest &
   const inDock = !!btn.closest('#bdock'); a.blur(); const nb = document.querySelector((inDock ? '#bdock ' : '.bhd ') + q); if (nb) nb.click(); }, true);
 
 // tapping a connection picks it
-document.addEventListener('click', (e) => { const h = e.target.closest && e.target.closest('.mblk'); if (!h) return; if (S.bMulti) return; if (S.bLnMulti) { bLnToggle('lk:' + h.dataset.lk); return; } return; /* lines are only edited with the Lines tool (2026-11-12) */ S.bLines = null; S.bLk = h.dataset.lk; S.bSel = null; S.bPanel = null; S.bLink = null; S.bMulti = null; render(); });
+document.addEventListener('click', (e) => { const h = e.target.closest && e.target.closest('.mblk'); if (!h) return; if (S.bMulti) return; if (S.bLnMulti) { bLnToggle('lk:' + h.dataset.lk); return; } if (mSkip || S.bVw) return; S.bLines = null; S.bLk = h.dataset.lk; S.bSel = null; S.bPanel = null; S.bLink = null; S.bMulti = null; render(); });
 document.addEventListener('input', (e) => { if (!(e.target && e.target.classList && e.target.classList.contains('lkin'))) return; const b = curBoard(); const l = b && (b.links || []).find((q) => q.id === e.target.dataset.lk); if (!l) return;
   if (!S.bLkBefore) S.bLkBefore = bState(b); l.label = e.target.value.trim() || undefined; bMaps(); });
 document.addEventListener('change', (e) => { if (!(e.target && e.target.classList && e.target.classList.contains('lkin'))) return; const b = curBoard(); if (b && S.bLkBefore) { bPush(b, S.bLkBefore); bTouch(b); save(); } S.bLkBefore = null; });
@@ -1138,7 +1168,9 @@ document.addEventListener('click', (e) => { const h = e.target.closest && e.targ
   if (S.bMulti) { const MI = mmItems(b); const out = []; const walk = (id) => { if (!String(id).startsWith('g:')) out.push(id); MI.filter((i) => i.parent === id).forEach((k) => walk(k.id)); }; walk(key);
     const L = S.bMulti; S.bMulti = out.every((q) => L.includes(q)) ? L.filter((q) => !out.includes(q)) : L.concat(out.filter((q) => !L.includes(q))); S.bSel = null; render(); return; }
   const T = bSnapTarget(b); if (T && (T.mode === 'new' || T.mode === 'grp')) return; // picking a snap point: lines stay out of the way
-  if (S.bLnMulti) { bLnToggle(key); return; } /* a plain tap on a line does nothing: lines are edited with the Lines tool in Map (2026-11-12) */ });
+  if (S.bLnMulti) { bLnToggle(key); return; } if (S.bVw || S.bLink) return;
+  // a plain tap picks the line (2026-12-01: no separate Lines tool any more)
+  S.bLines = [key]; S.bLnMulti = false; S.bLnMove = false; S.bSel = null; S.bLk = null; S.bPanel = null; render(); });
 // where a list leaves its word: drag (or tap) along the dots, it snaps to them
 let bSnapDrag = null;
 function bNewAt(b, T, side, v) { const r = b.items.find((i) => i.id === T.on); if (!r) return; S.bPanel = null; S.bNewPt = null; bPinSibs(b, T); bPinKids(b, r); if (S.bGrow === 'list') { const bf = bState(b); const gid = bListFor(b, r.id, side, String(v)); mmNew(r.id, null, null, gid); S.bEditBefore = bf; return; } mmNew(r.id, null, side); const nx = b.items.find((i) => i.id === S.bSel); if (nx) { nx.nc = 1; if (+v) nx.at = +v; } }
@@ -1233,6 +1265,8 @@ document.addEventListener('click', (e) => { if (!S.bMap || !S.bTool || S.bMulti 
   if (T === 'bub' && key && (S.bStSec || 'bub') === 'line') { bMut((bb) => { if (key.startsWith('lk:')) { const l = (bb.links || []).find((q) => q.id === key.slice(3)); const lp = S.bLnPaint || {}; if (l) ['dash', 'w', 'arrow', 'col'].forEach((k) => { if (lp[k]) l[k] = lp[k]; else delete l[k]; }); return; } bPaintLine(bb, key); bLnClean(bb); }); return; }
   if (T === 'bub' && n && (S.bStSec || 'bub') === 'bub') { const id = n.dataset.id; bMut((bb) => { const x = bb.items.find((i) => i.id === id); if (x) bPaintBub(x); }); } }, true);
 // a new loose bubble at a spot (board-width fractions); in map mode a double tap on the empty board puts one there (2026-11-10)
+// a double tap on the empty board adds what I last added from the dock, Text or Bubble (2026-12-01; boards with bubbles start on Bubble)
+function bDblKind(b) { const k = (S.bLastAdd || {})[b.id]; return k || (b.items.some((i) => !i.t) ? 'bubble' : 'text'); }
 function bBubbleAt(b, sp) { const before = bState(b); const id = uid('mn'); b.items.push({ id, text: '', parent: null, pill: true, x: sp.x, y: sp.y, k: 1, z: bTopZ(b) + 1 }); bTouch(b); S.bSel = id; S.bPanel = null; render(); mmEdit(id, before); }
 // save the board as a picture: drawn at 100% without my selection, cropped to what's on it (the owner, 2026-11-12)
 let H2C = null;
