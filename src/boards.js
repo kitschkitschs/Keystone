@@ -860,7 +860,7 @@ function mmNew(parent, after, dir, gid) { const b = curBoard(); if (!b) return; 
   const par = b.items.find((i) => i.id === parent); if (par && par.fold) par.fold = false;
   const it = { id, text: '', parent }; const pd = dir || (after && mmDir(after)); if (after && !after.g && !gid && after.at != null) it.at = after.at; /* a new word next to another goes the same way, from the same point (the owner, 2026-11-13) */ if (after && after.g && !gid) gid = after.g; if (gid) { it.g = gid; delete it.dir; } else if (pd) it.dir = pd; if (after) { const i = b.items.indexOf(after); b.items.splice(i + 1, 0, it); } else b.items.push(it); bTouch(b);
   S.bSel = id; S.bPanel = null; render(); mmEdit(id, before); }
-function mmEdit(id, before) { const el = document.querySelector(`.mmn[data-id="${id}"] .mmt`); if (!el) return; const b = curBoard();
+function mmEdit(id, before) { const el = document.querySelector(`.mmn[data-id="${id}"] .mmt`); if (!el) return; document.querySelectorAll('.bplus').forEach((n) => n.remove()); /* no + boxes while I write */ const b = curBoard();
   S.bEditBefore = before || (b && bState(b)); el.contentEditable = 'plaintext-only'; el.focus({ preventScroll: true });
   const r = document.createRange(); r.selectNodeContents(el); r.collapse(false); const s = getSelection(); s.removeAllRanges(); s.addRange(r); mmGrow(el); }
 function mmCentre(id) { const n = document.querySelector(`.mbwrap .mmn[data-id="${id}"]`); if (n) bFollow(n); }
