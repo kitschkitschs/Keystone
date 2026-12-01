@@ -7760,8 +7760,13 @@ function bDock(b) { const x = b.items.find((i) => i.id === S.bSel); const P = S.
   const lk = S.bLk && (b.links || []).find((l) => l.id === S.bLk);
   // picking several: tap things (or drag a box round them), then style, list or delete them together
   if (S.bMulti) { const n = S.bMulti.length; const nm = b.items.filter((i) => !i.t && S.bMulti.includes(i.id)).length; const inList = b.items.some((i) => S.bMulti.includes(i.id) && i.g);
-    row = dB('bpanel', 'mstyle', 'palette', 'Style', (nm ? '' : 'off ') + on('mstyle')) + dB('mgrp', 'list', 'list-tree', 'List', nm > 1 ? '' : 'off') + dB('mgrp', 'row', 'git-fork', 'Row', nm > 1 ? '' : 'off') + dB('mdelmany', '', 'trash', 'Delete', n ? 'dang' : 'dang off') + dB('mmulti', '', 'check', 'Done');
+    const na = b.items.filter((i) => S.bMulti.includes(i.id) && (i.t || !i.parent)).length;
+    row = dB('bpanel', 'mstyle', 'palette', 'Style', (nm ? '' : 'off ') + on('mstyle')) + dB('bpanel', 'malign', 'align-horizontal-justify-center', 'Align', (na > 1 ? '' : 'off ') + on('malign')) + dB('mgrp', 'list', 'list-tree', 'List', nm > 1 ? '' : 'off') + dB('mgrp', 'row', 'git-fork', 'Row', nm > 1 ? '' : 'off') + dB('mdelmany', '', 'trash', 'Delete', n ? 'dang' : 'dang off') + dB('mmulti', '', 'check', 'Done');
     pan = P === 'mstyle' && nm ? mmStylePanel(b, S.bMulti.map((id) => b.items.find((i) => i.id === id)).filter((i) => i && !i.t))
+      : P === 'malign' && na > 1 ? `<div class="prow"><span class="mono plab">Line up</span>${[['l', 'align-start-vertical', 'Left'], ['c', 'align-center-vertical', 'Centre'], ['r', 'align-end-vertical', 'Right']].map(([k, ic, l]) => pB('malign', k, icon(ic, 17) + l)).join('')}</div>`
+        + `<div class="prow"><span class="mono plab">Line up</span>${[['t', 'align-start-horizontal', 'Top'], ['m', 'align-center-horizontal', 'Middle'], ['b', 'align-end-horizontal', 'Bottom']].map(([k, ic, l]) => pB('malign', k, icon(ic, 17) + l)).join('')}</div>`
+        + (na > 2 ? `<div class="prow"><span class="mono plab">Even gaps</span>${pB('malign', 'v', icon('align-vertical-space-around', 17) + 'Up and down')}${pB('malign', 'h', icon('align-horizontal-space-around', 17) + 'Across')}</div>` : '')
+        + bHint('Lines up picked bubbles (their whole maps move along), texts, photos and colours')
       : bHint(n ? `${n} picked` : 'Tap things to pick them, or drag a box round them', '') + `<div class="prow"><span class="mono plab">Tap</span>${pB('mselmode', 'one', 'Just it', (S.bSelMode || 'one') === 'one')}${pB('mselmode', 'branch', 'With its branches', S.bSelMode === 'branch')}</div><div class="prow"><span class="mono plab">Pick</span>${pB('mselmode', 'all', 'Everything')}${pB('lnall', '', 'All lines')}${n ? pB('mselnone', '', 'None') : ''}${inList ? pB('mgrp', 'tree', 'Out of lists') : ''}${S.bGdir ? pB('mgdir', '', 'List goes: auto') : ''}</div>`;
     return bDockWrap(pan, row); }
   // linking: the next bubble I tap gets the link
@@ -7902,10 +7907,11 @@ function bMaps() { bRowsMore(); const bw = $('#mbwrap'); const cv = bw && bw.que
 function bPlus() { document.querySelectorAll('.bplus').forEach((n) => n.remove()); const b = curBoard(); if (!b || S.bVw || S.bMulti || S.bLink || S.bLines || S.bLk) return;
   const x = S.bSel && b.items.find((i) => i.id === S.bSel); if (!x || x.t) return; const bd = document.querySelector('.mbwrap .mboard'); const n = bd && bd.querySelector(`.mmn[data-id="${x.id}"]`); if (!n || n.querySelector('.mmt').isContentEditable) return;
   const Lo = x.parent && mindLayout(b, rootOf(b, x.id)); const p = (Lo && Lo.P[x.id]) || {}; let back = null;
+  const inL = x.g && (b.groups || []).some((g) => g.id === x.g && g.parent === x.parent) && (p.el || p.bus); const along = !inL ? [] : p.el ? ['u', 'd'] : ['l', 'r'];
   if (x.parent && !p.free && !p.rad) back = p.el ? (p.el.mx > 0 ? 'l' : 'r') : p.bus ? (p.vs > 0 ? 'u' : 'd') : p.vs ? (p.vs > 0 ? 'u' : 'd') : p.side > 0 ? 'l' : p.side < 0 ? 'r' : null;
   const B = bd.getBoundingClientRect(), r = n.getBoundingClientRect(); const cx = r.left - B.left + r.width / 2, cy = r.top - B.top + r.height / 2, sm = (S.bZoom || 1) < 0.75, gap = sm ? 13 : 15;
   const at = { l: [r.left - B.left - gap, cy], r: [r.right - B.left + gap, cy], u: [cx, r.top - B.top - gap], d: [cx, r.bottom - B.top + gap] };
-  bd.insertAdjacentHTML('beforeend', ['l', 'u', 'd', 'r'].filter((k) => k !== back).map((k) => `<button class="bplus" data-a="mplus" data-ref="${x.id}" data-v="${k}" style="left:${at[k][0]}px;top:${at[k][1]}px;--ps:${sm ? 16 : 20}px;--bc:${n.style.getPropertyValue('--bc') || '#9A9387'}" aria-label="New branch ${{ l: 'to the left', r: 'to the right', u: 'above', d: 'below' }[k]}">${icon('plus', 14, 2.2)}</button>`).join('')); }
+  bd.insertAdjacentHTML('beforeend', ['l', 'u', 'd', 'r'].filter((k) => k !== back).map((k) => { const li = along.includes(k); return `<button class="bplus ${li ? 'li' : ''}" data-a="${li ? 'mlistadd' : 'mplus'}" data-ref="${x.id}" data-v="${li ? (k === 'u' || k === 'l' ? 'before' : 'after') : k}" style="left:${at[k][0]}px;top:${at[k][1]}px;--ps:${sm ? 16 : 20}px;--bc:${n.style.getPropertyValue('--bc') || '#9A9387'}" aria-label="${li ? `New list item ${{ l: 'before it', r: 'after it', u: 'above it', d: 'below it' }[k]}` : `New branch ${{ l: 'to the left', r: 'to the right', u: 'above', d: 'below' }[k]}`}">${icon('plus', 14, 2.2)}</button>`; }).join('')); }
 // a break in a line: where an argument doesn't follow, the line has a gap with a slash through it and my note beside it
 function bBreaks() { const NS = 'http://www.w3.org/2000/svg', RC = '#C2453A';
   document.querySelectorAll('.mbwrap .mmbrk, .mboard .mmbrk').forEach((n) => n.remove());
@@ -8219,7 +8225,8 @@ function treeLayout(b, root, P, col, opt = {}) {
     const { S, O, U, D } = vsp(x); const sH = stH(S, subH), oH = O.length ? stH(O, subH) : 0; const sa = Math.max(own / 2, sH / 2), sb = Math.max(own / 2, sH / 2, oH ? 12 + oH : 0);
     const ext = (L) => L.length ? MM.vv + Math.max(...L.map((k) => subH(k))) : 0; const uh = ext(U), dh = ext(D); Object.assign(P[x.id], { uh, sa, sb, oH, ow: O.length ? MM.hg + Math.max(...O.map(fanW)) : 0 });
     sh[x.id] = uh + sa + sb + dh; return sh[x.id]; };
-  const hint = (k, sd) => { P[k.id].side = sd; const { S, O, U, D } = vsp(k); S.forEach((c) => hint(c, sd)); O.forEach((c) => hint(c, -sd)); U.concat(D).forEach((c) => hint(c, 1)); };
+  const hint = (k, sd) => { P[k.id].side = sd; const { S, O, U, D } = vsp(k); if (k.virt && k.ls === 'list' && kids(k.id).length) { const L = k.iside === 'l' ? -1 : 1; kids(k.id).forEach((c) => hint(c, L)); return; } // a list's items face the side I put them on, so their own branches get room on the right side (2026-12-01)
+    S.forEach((c) => hint(c, sd)); O.forEach((c) => hint(c, -sd)); U.concat(D).forEach((c) => hint(c, 1)); };
   const subW = (x) => { const ks = kids(x.id); const own = P[x.id].w; ks.forEach(subW); if (x.ls && ks.length) return (sw[x.id] = blk(x).w);
     const rk = x.parent ? ks.filter((c) => !['r', 'l', 'u'].includes(c.dir)) : ks; if (rk.length && !isList(x)) { const R = rowPos(rk); bl[x.id] = -R.lo; br[x.id] = R.hi; ct[x.id] = R.bx.map((q) => ({ l: q.l, r: q.r, t: q.t + P[x.id].h + MM.vv, b: q.b + P[x.id].h + MM.vv })); }
     const ub = x.parent ? ks.filter((c) => c.dir === 'u') : []; if (ub.length) { const R = rowPos(ub); const mh = Math.max(...ub.map((c) => P[c.id].h)); bk[x.id] = { l: R.lo, r: R.hi, t: -(MM.vv + mh), b: -MM.vv }; }
@@ -8566,6 +8573,7 @@ document.addEventListener('pointermove', (e) => { const d = mDrag; if (!d) retur
   if (!t && !d.x.parent) { const bd = document.querySelector('.mbwrap .mboard'); if (bd) { const R = bd.getBoundingClientRect(), W = bd.clientWidth, ox = d.x.x, oy = d.x.y; d.x.x = (d.ex - d.gx - R.left) / W; d.x.y = Math.max(0.02, (d.ey - d.gy - R.top) / W); try { bGrowLive(d.b); } finally { d.x.x = ox; d.x.y = oy; } } } });
 document.addEventListener('pointerup', () => { const d = mDrag; if (!d) return; mDrag = null; if (!d.moved) return; mSkip = true; setTimeout(() => { mSkip = false; }, 50);
   if (d.pan) return; d.g.remove(); d.n.classList.remove('mmdrag'); document.querySelectorAll('.mmn.drop').forEach((q) => q.classList.remove('drop'));
+  if (bListDrop(d)) return;
   if (!d.t) { // dropped on empty space: a centre moves its whole map there; a branch becomes a map of its own
     if (d.x.parent) { const pe = document.querySelector(`.mbwrap .mmn[data-id="${d.x.parent}"]`); if (!pe) return; const pr = pe.getBoundingClientRect();
       const fx = (d.ex - d.gx - (pr.left + pr.width / 2)) / d.sc, fy = (d.ey - d.gy - (pr.top + pr.height / 2)) / d.sc;
@@ -8587,6 +8595,17 @@ document.addEventListener('pointerup', () => { const d = mDrag; if (!d) return; 
       o.also = (o.also || []).filter((id) => id !== tid).concat([tid]); if (!grp) { delete o.free; delete o.dx; delete o.dy; delete o.fside; } }); return; }
   S.bSel = d.x.id; bMut((b) => { const x = b.items.find((i) => i.id === d.x.id); const t = b.items.find((i) => i.id === tid); if (!x || !t) return;
     if (t.fold) t.fold = false; x.parent = tid; delete x.lv0; delete x.c0; b.items = b.items.filter((i) => i !== x).concat([x]); delete x.side; delete x.dir; delete x.x; delete x.y; delete x.k; delete x.layout; delete x.theme; delete x.free; delete x.dx; delete x.dy; delete x.fside; delete x.pill; delete x.g; if (!t.parent) { const dx = (d.ex - tr.left - tr.width / 2) / tr.width, dy = (d.ey - tr.top - tr.height / 2) / tr.height; x.dir = Math.abs(dx) >= Math.abs(dy) ? (dx < 0 ? 'l' : 'r') : (dy < 0 ? 'u' : 'd'); } }); });
+// a list item dropped along its own list (on another item or in the gaps) moves to that place in the list (2026-12-01)
+function bListDrop(d) { const x = d.x, b = d.b; const g = x.parent && x.g && (b.groups || []).find((q) => q.id === x.g && q.parent === x.parent); if (!g) return false;
+  const mem = b.items.filter((i) => i.g === g.id && i.parent === g.parent); if (mem.length < 2) return false;
+  const R = mem.map((i) => { const n = document.querySelector(`.mbwrap .mmn[data-id="${i.id}"]`); const r = n && n.getBoundingClientRect(); return r ? { i, cx: r.left + r.width / 2, cy: r.top + r.height / 2, r } : null; }).filter(Boolean); if (R.length < 2) return false;
+  const ys = R.map((q) => q.cy), xs = R.map((q) => q.cx); const vert = Math.max(...ys) - Math.min(...ys) >= Math.max(...xs) - Math.min(...xs);
+  const pad = 36, L = Math.min(...R.map((q) => q.r.left)) - pad, T = Math.min(...R.map((q) => q.r.top)) - pad, Rt = Math.max(...R.map((q) => q.r.right)) + pad, B = Math.max(...R.map((q) => q.r.bottom)) + pad;
+  if (d.ex < L || d.ex > Rt || d.ey < T || d.ey > B) return false; if (d.t && !mem.some((i) => i.id === d.t.dataset.id)) return false;
+  const others = R.filter((q) => q.i !== x).sort((a, c) => vert ? a.cy - c.cy : a.cx - c.cx); const k = others.filter((q) => (vert ? q.cy : q.cx) < (vert ? d.ey : d.ex)).length;
+  S.bSel = x.id; bMut((bb) => { const it = bb.items.find((i) => i.id === x.id); if (!it) return; mem.forEach((m) => { const o = bb.items.find((i) => i.id === m.id); if (o) delete o.at; }); bb.items = bb.items.filter((i) => i !== it);
+    const ref = others[k] ? bb.items.find((i) => i.id === others[k].i.id) : null; if (ref) bb.items.splice(bb.items.indexOf(ref), 0, it); else { const last = bb.items.find((i) => i.id === others[others.length - 1].i.id); bb.items.splice(bb.items.indexOf(last) + 1, 0, it); } });
+  return true; }
 function mmMove(b, x, how) {
   if (how === 'out') { const p = b.items.find((i) => i.id === x.parent); if (!p || !p.parent) return; x.parent = p.parent; delete x.side; delete x.dir; b.items = b.items.filter((i) => i !== x); b.items.splice(b.items.indexOf(p) + 1, 0, x); return; }
   const sib = b.items.filter((i) => i.parent === x.parent); const i = sib.indexOf(x); const o = sib[how === 'up' ? i - 1 : i + 1]; if (!o) return;
@@ -8627,8 +8646,19 @@ function boardAction(act, a, ref, v) {
     case 'bmenu': S.bMenu = !S.bMenu; render(); return true;
     case 'bpng': S.bMenu = false; bPng(); return true;
     case 'bzoom': if (v === 'fit') bFit(true); else bSetZoom(v === 'in' ? (S.bZoom || 1) * 1.25 : v === 'out' ? (S.bZoom || 1) / 1.25 : 1); return true;
+    case 'malign': { if (!b || !S.bMulti) return true; const bd = document.querySelector('.mbwrap .mboard'); if (!bd) return true; const R = bd.getBoundingClientRect(), W = bd.clientWidth;
+      const box = (it) => { const n = bd.querySelector(it.t ? `.mbi[data-id="${it.id}"]` : `.mmn[data-id="${it.id}"]`); if (!n) return null; const q = n.getBoundingClientRect(); return { it, l: (q.left - R.left) / W, t: (q.top - R.top) / W, w: q.width / W, h: q.height / W }; };
+      const L = b.items.filter((i) => S.bMulti.includes(i.id) && (i.t || !i.parent)).map(box).filter(Boolean); if (L.length < 2) return true;
+      const l = Math.min(...L.map((q) => q.l)), r = Math.max(...L.map((q) => q.l + q.w)), t = Math.min(...L.map((q) => q.t)), bt = Math.max(...L.map((q) => q.t + q.h));
+      const mv = {}; L.forEach((q) => { let dx = 0, dy = 0; if (v === 'l') dx = l - q.l; if (v === 'r') dx = r - q.l - q.w; if (v === 'c') dx = (l + r) / 2 - q.l - q.w / 2; if (v === 't') dy = t - q.t; if (v === 'b') dy = bt - q.t - q.h; if (v === 'm') dy = (t + bt) / 2 - q.t - q.h / 2; mv[q.it.id] = [dx, dy]; });
+      if (v === 'v' || v === 'h') { const S0 = L.slice().sort((a, c) => v === 'v' ? a.t - c.t : a.l - c.l); const tot = S0.reduce((s0, q) => s0 + (v === 'v' ? q.h : q.w), 0); const span = v === 'v' ? bt - t : r - l; const gap = (span - tot) / (S0.length - 1); let at = v === 'v' ? t : l;
+        S0.forEach((q) => { mv[q.it.id] = v === 'v' ? [0, at - q.t] : [at - q.l, 0]; at += (v === 'v' ? q.h : q.w) + gap; }); }
+      bMut((bb) => bb.items.forEach((i) => { const m = mv[i.id]; if (!m) return; if (i.t) { i.x += m[0]; i.y += m[1]; } else { i.x = (i.x == null ? 0.5 : i.x) + m[0]; i.y = (i.y == null ? 0.2 : i.y) + m[1]; } })); return true; }
     case 'mselnone': S.bMulti = []; render(); return true;
     case 'mnewlist': { const x = selItem(); if (!x || x.t || !b) return true; const bf = bState(b); S.bPanel = null; bPinSibs(b, { on: x.id }); bPinKids(b, x); mmNew(x.id, null, null, bListFor(b, x.id)); S.bEditBefore = bf; return true; }
+    case 'mlistadd': { const x = b && b.items.find((i) => i.id === ref); if (!x || !x.parent || !x.g) return true; S.bPanel = null;
+      if (v === 'after') { mmNew(x.parent, x); return true; }
+      const before = bState(b); const id = uid('mn'); const it = { id, text: '', parent: x.parent, g: x.g }; if (x.at != null) it.at = x.at; b.items.splice(b.items.indexOf(x), 0, it); bTouch(b); S.bSel = id; render(); mmEdit(id, before); return true; }
     case 'mplus': { const x = b && b.items.find((i) => i.id === ref); if (!x || x.t) return true; S.bPanel = null; bPinSibs(b, { on: x.id }); bPinKids(b, x); mmNew(x.id, null, v || null); return true; }
     case 'bdel': { S.bMenu = false; if (!bBackTo()) { S.nbView = S.bBack || 'home'; S.board = null; } change(() => { M.boards = boards().filter((x) => x !== b); }, 'Board deleted'); return true; }
     case 'bdupboard': { if (!b) return true; const c = JSON.parse(JSON.stringify(b)); c.id = uid('bd'); c.upd = Date.now(); c.title = boardTitle(b) + ' (copy)';
