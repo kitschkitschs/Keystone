@@ -253,7 +253,7 @@ function bMaps() { bRowsMore(); const bw = $('#mbwrap'); const cv = bw && bw.que
         + `<rect class="mblh end" data-lk="${l.id}" data-h="a" x="${ax - 5}" y="${ay - 5}" width="10" height="10" rx="2" fill="${c}" stroke="${bg}" stroke-width="1.5"/><rect class="mblh end" data-lk="${l.id}" data-h="b" x="${bx - 5}" y="${by - 5}" width="10" height="10" rx="2" fill="${c}" stroke="${bg}" stroke-width="1.5"/>`
         + `<circle class="mblh mid" data-lk="${l.id}" data-h="m" cx="${mx}" cy="${my}" r="7.5" fill="${c}" stroke="${bg}" stroke-width="2"/>`;
       return out; }).join('');
-    sv.innerHTML = (defs ? `<defs>${defs}</defs>` : '') + body; }); bArrows(); bBreaks(); bPlus(); }
+    sv.innerHTML = (defs ? `<defs>${defs}</defs>` : '') + body; }); bArrows(); bBreaks(); bPlus(); bShowPicked(); }
 // the picked bubble shows a + on each open side: tap one to grow a branch that way (2026-12-01, replaces the Branch panel)
 function bPlus() { document.querySelectorAll('.bplus').forEach((n) => n.remove()); const b = curBoard(); if (!b || S.bVw || S.bMulti || S.bLink || S.bLines || S.bLk) return;
   const x = S.bSel && b.items.find((i) => i.id === S.bSel); if (!x || x.t) return; const bd = document.querySelector('.mbwrap .mboard'); const n = bd && bd.querySelector(`.mmn[data-id="${x.id}"]`); if (!n || n.querySelector('.mmt').isContentEditable) return;
@@ -327,7 +327,7 @@ function mbItem(b, x, thumb) { const sel = !thumb && S.bSel === x.id;
 const moodThumbC = new Map();
 function moodHtml(b, thumb) { if (thumb) { const key = JSON.stringify(b) + '|' + JSON.stringify(M.bubbleStyles || null) + '|' + (typeof FILES === 'object' && FILES ? Object.keys(FILES).length : 0) + '|' + document.documentElement.className; const hit = moodThumbC.get(b.id); if (hit && hit.key === key) return hit.html; const html = moodHtml0(b, true); moodThumbC.set(b.id, { key, html }); return html; } return moodHtml0(b, thumb); }
 function moodHtml0(b, thumb) { const H = moodHeight(b);
-  if (!thumb) { const o = bReach(b), Wu = bRight(b) + o.l; return `<div class="mbcanvas ${bDark(b) ? 'dusk' : ''}" style="--ol:${o.l};--ot:${o.t};width:calc(100cqw * ${Wu} * var(--z,1));height:calc(100cqw * ${H + o.t} * var(--z,1));background-color:${bBg(b)};${bPat(b).replace(/5cqw/g, 'calc(5cqw * var(--z,1))').replace(/6cqw/g, 'calc(6cqw * var(--z,1))')}">${moodInner(b, H)}</div>`; }
+  if (!thumb) { const o = bReach(b), Wu = bRight(b) + o.l; return `<div class="mbcanvas ${bDark(b) ? 'dusk' : ''}" style="--ol:${o.l};--ot:${o.t};width:calc(100cqw * ${Wu} * var(--z,1) + 2 * var(--bmx));height:calc(100cqw * ${H + o.t} * var(--z,1) + 2 * var(--bmy));background-color:${bBg(b)};${bPat(b).replace(/5cqw/g, 'calc(5cqw * var(--z,1))').replace(/6cqw/g, 'calc(6cqw * var(--z,1))')}">${moodInner(b, H)}</div>`; }
   return `<div class="mboard ${thumb ? 'thumb' : ''} ${bDark(b) ? 'dusk' : ''} ${S.bLink && !thumb ? 'linking' : ''}" data-bid="${b.id}" ${thumb ? '' : `data-board="${b.id}"`} style="height:calc(100cqw * ${H});background-color:${bBg(b)};${bPat(b)}">${b.items.filter((x) => x.t).map((x) => mbItem(b, x, thumb)).join('')}${(b.links || []).length ? '<svg class="mblinks" aria-hidden="true"></svg>' : ''}${mapRoots(b).map((r) => mapHtml(b, r, thumb)).join('')}</div>`; }
 function moodInner(b, H) { return `<div class="mboard ${bDark(b) ? 'dusk' : ''} ${S.bLink ? 'linking' : ''}" data-bid="${b.id}" data-board="${b.id}" style="width:calc(100cqw * var(--z,1));height:calc(100cqw * ${H} * var(--z,1))">${b.items.filter((x) => x.t).map((x) => mbItem(b, x)).join('')}<svg class="mblinks" aria-hidden="true"></svg>${mapRoots(b).map((r) => mapHtml(b, r)).join('')}</div>`; }
 // zoom: the board is drawn at its width times the zoom, so everything on it scales together; the point under my fingers (or the pointer) stays put
@@ -340,7 +340,7 @@ function bSetZoom(z, cx, cy) { const w = $('#mbwrap'), m = $('#main'); const bd 
 // show the whole board: zoom so everything on it fits between the header and the dock (never past 100%) and centre it;
 // tapping the % again when it already fits goes back to 100% (2026-12-01)
 function bFit(toggle) { const w = $('#mbwrap'), m = $('#main'); const bd = w && w.querySelector('.mboard'); if (!bd || !m) return;
-  const els = [...bd.querySelectorAll('.mbi, .mmn')]; if (!els.length) { bSetZoom(1); return; }
+  const els = [...bd.querySelectorAll('.mbi, .mmn')]; if (!els.length) { bSetZoom(1); const R = bd.getBoundingClientRect(), wr = w.getBoundingClientRect(), hd = document.querySelector('.bhd'); w.scrollLeft += R.left - wr.left; m.scrollTop += R.top - (hd ? hd.getBoundingClientRect().bottom : wr.top); S.bSL = w.scrollLeft; return; }
   const z0 = S.bZoom || 1, wr = w.getBoundingClientRect(), hd = document.querySelector('.bhd'), dk = document.querySelector('#bdock .bdrow');
   const top = Math.max(wr.top, hd ? hd.getBoundingClientRect().bottom : 0), bot = Math.min(innerHeight, dk ? dk.getBoundingClientRect().top : innerHeight);
   let l = 1e9, t = 1e9, r = -1e9, bt = -1e9; els.forEach((n) => { const q = n.getBoundingClientRect(); l = Math.min(l, q.left); t = Math.min(t, q.top); r = Math.max(r, q.right); bt = Math.max(bt, q.bottom); });
@@ -395,7 +395,7 @@ let bEdge = null;
 document.addEventListener('pointermove', (e) => { if (!e.isTrusted) return; const on = (bDrag && bDrag.moved && !['turn', 'size', 'wide'].includes(bDrag.mode)) || (mDrag && mDrag.moved && !mDrag.pan); if (!on) { bEdge = null; return; } const st = !bEdge; bEdge = { x: e.clientX, y: e.clientY }; if (st) requestAnimationFrame(bEdgeTick); });
 // the board takes its new size while I drag, so nothing jumps when I let go
 function bGrowLive(b) { const bw = $('#mbwrap'), cv = bw && bw.querySelector('.mbcanvas'), bd = cv && cv.querySelector('.mboard'); if (!cv || !bd || !b) return; const H = moodHeight(b), o = bReach(b), Wu = bRight(b) + o.l;
-  cv.style.setProperty('--ol', o.l); cv.style.setProperty('--ot', o.t); cv.style.width = `calc(100cqw * ${Wu} * var(--z,1))`; cv.style.height = `calc(100cqw * ${H + o.t} * var(--z,1))`; bd.style.height = `calc(100cqw * ${H} * var(--z,1))`;
+  cv.style.setProperty('--ol', o.l); cv.style.setProperty('--ot', o.t); cv.style.width = `calc(100cqw * ${Wu} * var(--z,1) + 2 * var(--bmx))`; cv.style.height = `calc(100cqw * ${H + o.t} * var(--z,1) + 2 * var(--bmy))`; bd.style.height = `calc(100cqw * ${H} * var(--z,1))`;
   const mn = $('#main'), k = bw.clientWidth * (S.bZoom || 1); if (S.bOff && S.bOff.b === S.board) { if (o.l !== S.bOff.l) { bw.scrollLeft += (o.l - S.bOff.l) * k; S.bSL = bw.scrollLeft; } if (o.t !== S.bOff.t && mn) mn.scrollTop += (o.t - S.bOff.t) * k; } S.bOff = { b: S.board, l: o.l, t: o.t }; }
 function bEdgeTick() { const on = (bDrag && bDrag.moved) || (mDrag && mDrag.moved && !mDrag.pan); if (!bEdge || !on) { bEdge = null; return; }
   const m = $('#main'), w = document.querySelector('.mbwrap'), cv = w && w.querySelector('.mbcanvas'); if (!m || !w || !cv) { bEdge = null; return; }
@@ -416,7 +416,23 @@ document.addEventListener('pointermove', (e) => { if (!bPan || !bPts.has(e.point
   if (bPan.pinch) { if (bPts.size < 2) return; const [a, c] = [...bPts.values()]; bSetZoom(bPan.z0 * Math.hypot(a.x - c.x, a.y - c.y) / bPan.d0, (a.x + c.x) / 2, (a.y + c.y) / 2); return; }
   if (!bPan.moved && Math.hypot(e.clientX - bPan.sx, e.clientY - bPan.sy) < 5) return; bPan.moved = true; bTap = null;
   if (w) { w.scrollLeft = bPan.l0 - (e.clientX - bPan.sx); S.bSL = w.scrollLeft; } if (m) m.scrollTop = bPan.t0 - (e.clientY - bPan.sy); });
-const bPanEnd = (e) => { if (!bPts.has(e.pointerId)) return; bPts.delete(e.pointerId); if (!bPts.size) bPan = null; else if (bPan && bPan.pinch) { const [a] = [...bPts.values()]; const w = $('#mbwrap'), m = $('#main'); bPan = { sx: a.x, sy: a.y, l0: w ? w.scrollLeft : 0, t0: m ? m.scrollTop : 0, moved: true }; } };
+const bPanEnd = (e) => { if (!bPts.has(e.pointerId)) return; bPts.delete(e.pointerId); if (!bPts.size) { const q = bPan; bPan = null; if (q && q.letGo && !q.moved && !q.pinch && e.type === 'pointerup') bLetGo(e); } else if (bPan && bPan.pinch) { const [a] = [...bPts.values()]; const w = $('#mbwrap'), m = $('#main'); bPan = { sx: a.x, sy: a.y, l0: w ? w.scrollLeft : 0, t0: m ? m.scrollTop : 0, moved: true }; } };
+function bPickedEl() { if (S.bSel) return document.querySelector(`.mbwrap .mmn[data-id="${S.bSel}"], .mbwrap .mbi[data-id="${S.bSel}"]`);
+  if (S.bLk) return document.querySelector(`.mbwrap .mblk[data-lk="${S.bLk}"]`); if (S.bLines && S.bLines.length === 1 && !/^(g|lk):/.test(S.bLines[0])) return document.querySelector(`.mbwrap .mmhit[data-ln="${S.bLines[0]}"]`); return null; }
+// a tap that only just misses the picked thing or its handles keeps it picked (2026-12-01)
+function bNearPick(x, y) { const n = bPickedEl(); if (!n) return false; const r = n.getBoundingClientRect(), M = 34; if (x > r.left - M && x < r.right + M && y > r.top - M && y < r.bottom + M) return true;
+  return [...document.querySelectorAll('.mbwrap .bplus, .mbwrap .mblh, .mbwrap .mmsnap, .mbwrap .mbr, .mbwrap .mbh, .mbwrap .mbw')].some((h) => { const q = h.getBoundingClientRect(); return q.width && x > q.left - 22 && x < q.right + 22 && y > q.top - 22 && y < q.bottom + 22; }); }
+function bLetGo(e) { if (e && !S.bMulti && bNearPick(e.clientX, e.clientY)) return; const a = document.activeElement; if (a && a.isContentEditable && a.closest && a.closest('.mbwrap')) a.blur();
+  if (S.bSel || S.bPanel || S.bLink || S.bLk || S.bMulti || S.bLines) { S.bSel = null; S.bPanel = null; S.bLink = null; S.bLk = null; S.bMulti = null; S.bLines = null; S.bLnMulti = false; render(); } }
+// a menu never covers what I picked: the board slides so it shows between the header and the dock (2026-12-01)
+function bShowPicked() { const m = $('#main'), w = $('#mbwrap'); if (!m || !w || bPan || bDrag) return; let n = null;
+  n = bPickedEl();
+  if (!n || (n.isContentEditable || (n.querySelector && n.querySelector('[contenteditable="true"],[contenteditable="plaintext-only"]')))) return;
+  const r = n.getBoundingClientRect(); if (!r.width && !r.height) return; const hd = document.querySelector('.bhd'), dk = $('#bdock'); const vv = window.visualViewport;
+  const top = (hd ? hd.getBoundingClientRect().bottom : 0) + 30, bot = Math.min(dk ? dk.getBoundingClientRect().top : innerHeight, vv ? vv.offsetTop + vv.height : innerHeight) - 30; const wr = w.getBoundingClientRect();
+  let dy = 0; if (r.height > bot - top) dy = r.top - top; else if (r.bottom > bot) dy = r.bottom - bot; else if (r.top < top) dy = r.top - top;
+  let dx = 0; if (r.width <= wr.width - 24) { if (r.right > wr.right - 12) dx = r.right - wr.right + 12; else if (r.left < wr.left + 12) dx = r.left - wr.left - 12; }
+  if (dy) m.scrollBy({ top: dy, behavior: 'smooth' }); if (dx) { w.scrollBy({ left: dx, behavior: 'smooth' }); } }
 document.addEventListener('pointerup', bPanEnd); document.addEventListener('pointercancel', bPanEnd);
 // a touchpad pinch (and ctrl + wheel) zooms; a two-finger swipe moves around by itself
 document.addEventListener('wheel', (e) => { if (!(e.target.closest && e.target.closest('#mbwrap'))) return; if (!(e.ctrlKey || e.metaKey)) return; e.preventDefault();
@@ -427,12 +443,12 @@ document.addEventListener('pointerdown', (e) => {
   const cv = e.target.closest && e.target.closest('.mbwrap .mbcanvas'); if (!cv) return; const board = cv.querySelector('.mboard'); if (!board) return;
   if (e.target.closest('.mmn,.mmc,.mblk,.mblh,.mmhit,.mmsnap,.bplus')) return; // map words, connections and the + handles handle themselves
   const box = e.target.closest('.mbi'); const b = curBoard(); if (!b) return;
-  if (document.activeElement && document.activeElement.isContentEditable && !(box && box.contains(document.activeElement))) document.activeElement.blur();
+  if (box && document.activeElement && document.activeElement.isContentEditable && !box.contains(document.activeElement)) document.activeElement.blur();
   const W = board.clientWidth;
   if (!box) { // tap on the empty board: let go of the picked thing; a double tap writes text there
     const R = board.getBoundingClientRect(); const pt = { x: (e.clientX - R.left) / W, y: (e.clientY - R.top) / W }; const now = Date.now();
     if (bTap && now - bTap.t < 350 && Math.hypot(pt.x - bTap.x, pt.y - bTap.y) < 0.04) { bTap = null; e.preventDefault(); mSkip = true; setTimeout(() => { mSkip = false; }, 450); /* the click that follows lands on the new bubble: it mustn't count as a tap for a map tool (the owner, 2026-11-13) */ if (bDblKind(b) === 'bubble') bBubbleAt(b, pt); else bAdd('text', pt); return; }
-    bTap = { t: now, ...pt }; bPanStart(e); if (S.bSel || S.bPanel || S.bLink || S.bLk || S.bMulti || S.bLines) { S.bSel = null; S.bPanel = null; S.bLink = null; S.bLk = null; S.bMulti = null; S.bLines = null; S.bLnMulti = false; render(); } return; }
+    bTap = { t: now, ...pt }; bPanStart(e); if (bPan && !bPan.pinch) bPan.letGo = true; return; } /* I only let go when I lift my finger without moving: dragging the board just moves around and keeps what I'm doing (2026-12-01) */
   if (e.target.closest('.mbtx') && e.target.closest('.mbtx').isContentEditable) return; // typing
   const x = b.items.find((i) => i.id === box.dataset.id); if (!x) return;
   const wasSel = S.bSel === x.id; if (!wasSel) bPick(x.id);
@@ -470,7 +486,7 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && e.target
 document.addEventListener('focusout', (e) => { if (e.target.classList && e.target.classList.contains('mbtx') && e.target.isContentEditable) bEndText(e.target); });
 // redraw only the header and the dock when the picked thing changes, so a drag can carry on
 function bToolsOnly() { const b = curBoard(); if (!b) return; const w = document.createElement('div'); w.innerHTML = renderBoard(true);
-  ['.bhd', '.bdock'].forEach((q) => { const o = document.querySelector(q), n = w.querySelector(q); if (o && n) o.replaceWith(n); }); bRowsMore(); bPlus(); }
+  ['.bhd', '.bdock'].forEach((q) => { const o = document.querySelector(q), n = w.querySelector(q); if (o && n) o.replaceWith(n); }); bRowsMore(); bPlus(); bShowPicked(); }
 // a row of choices that runs past the edge fades out there, so I can see there is more to scroll to
 function bRowsMore() { document.querySelectorAll('#bdock .prow, #bdock .bdrow').forEach((r) => r.classList.toggle('more', r.scrollWidth - r.clientWidth - r.scrollLeft > 4)); }
 addEventListener('scroll', (e) => { const r = e.target; if (r && r.classList && (r.classList.contains('prow') || r.classList.contains('bdrow')) && r.closest('#bdock')) r.classList.toggle('more', r.scrollWidth - r.clientWidth - r.scrollLeft > 4); }, true);
