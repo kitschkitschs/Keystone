@@ -594,7 +594,7 @@ function treeLayout(b, root, P, col, opt = {}) {
   // the row keeps its middle under its word; each side only spreads outward as far as it must
   const rowPos = (L) => { const n = L.length; if (!n) return { pos: [], lo: 0, hi: 0, c: 0, bx: [] };
     const ideal = [0]; for (let i = 1; i < n; i++) ideal.push(ideal[i - 1] + ownW(L[i - 1]) / 2 + gW(L[i - 1], L[i]) + ownW(L[i]) / 2);
-    const c0 = (ideal[0] - ownW(L[0]) / 2 + ideal[n - 1] + ownW(L[n - 1]) / 2) / 2; const pos = ideal.map((v) => v - c0);
+    const c0 = (ideal[0] + ideal[n - 1]) / 2; /* the first and last branch sit evenly either side of their word */ const pos = ideal.map((v) => v - c0);
     const BX = L.map(BOX); const need = (j, i) => { let m = 0; BX[j].forEach((a) => BX[i].forEach((q) => { if (a.t < q.b && q.t < a.b) m = Math.max(m, a.r + gW(L[j], L[i]) - q.l); })); return m; }; // room between j (left) and i (right) wherever they sit at the same height
     const mL = Math.floor((n - 1) / 2), mR = Math.ceil((n - 1) / 2);
     if (mL !== mR) { const d = need(mL, mR) - (pos[mR] - pos[mL]); if (d > 0) { pos[mL] -= d / 2; pos[mR] += d / 2; } }
@@ -609,13 +609,21 @@ function treeLayout(b, root, P, col, opt = {}) {
   const BK = {}; const fanW = (x) => x.ls && kids(x.id).length ? blk(x).w : P[x.id].w + (kids(x.id).length ? MM.hg + Math.max(...kids(x.id).map(fanW)) : 0);
   function blk(x, as) { const key = x.id + (as || ''); if (BK[key]) return BK[key]; const st = as || x.ls; const p = P[x.id]; const ks = kids(x.id); let r;
     if (st === 'list') { const bx = ks.map((c) => c.ls && kids(c.id).length ? blk(c) : { w: fanW(c), h: subH(c) });
-      r = { w: Math.max(p.w, ks.length ? (p.virt ? 0 : MM.lt) + MM.lk + Math.max(...bx.map((q) => q.w)) : 0), h: p.h + (ks.length ? MM.lg + bx.reduce((a, q) => a + q.h, 0) + MM.vg * (ks.length - 1) : 0), bx }; }
+      // items sit a small gap apart; an item's own branches only push the next item away where they would really meet it (2026-12-01)
+      const off = [], done = []; let prev = null, end = 0;
+      ks.forEach((c, i) => { const q = P[c.id], bq = bx[i]; const lsd = c.ls && kids(c.id).length; let A;
+        if (lsd || q.virt || !kids(c.id).length) A = [{ l: lsd || q.virt ? 0 : MM.lk, r: MM.lk + bq.w, t: -q.h / 2, b: lsd ? bq.h - q.h / 2 : q.h / 2 }];
+        else { const { O, U, D } = vsp(c); const bef = (q.uh || 0) + q.sa, aft = q.sb + ((q.dh != null ? q.dh : bq.h - bef - q.sb) || 0);
+          A = O.length || U.length || D.length ? [{ l: 0, r: MM.lk + bq.w, t: -Math.max(bef, aft), b: Math.max(bef, aft) }] : [{ l: MM.lk, r: MM.lk + q.w, t: -q.h / 2, b: q.h / 2 }, { l: MM.lk + q.w + MM.hg, r: MM.lk + bq.w, t: -q.sa, b: q.sa }]; }
+        let a = prev == null ? q.h / 2 : prev + MM.vg + q.h / 2; A.forEach((m) => { a = Math.max(a, -m.t); done.forEach((e) => { if (m.l < e.r && e.l < m.r) a = Math.max(a, e.b + MM.vg - m.t); }); });
+        A.forEach((m) => { done.push({ l: m.l, r: m.r, t: a + m.t, b: a + m.b }); end = Math.max(end, a + m.b); }); off.push(a); prev = a + q.h / 2; });
+      r = { w: Math.max(p.w, ks.length ? (p.virt ? 0 : MM.lt) + MM.lk + Math.max(...bx.map((q) => q.w)) : 0), h: p.h + (ks.length ? MM.lg + end : 0), bx, off }; }
     else { const vH = (c) => P[c.id].h + (kids(c.id).length ? MM.vv + Math.max(...kids(c.id).map(vH)) : 0); const bx = ks.map((c) => c.ls && kids(c.id).length ? blk(c) : kids(c.id).length ? { w: sw[c.id] || P[c.id].w, h: vH(c) } : { w: P[c.id].w, h: P[c.id].h });
       const R = rowPos(ks); const tw = R.hi - R.lo; r = { w: Math.max(p.w, tw), h: p.h + (ks.length ? (p.virt ? 12 : MM.vv) + Math.max(...bx.map((q) => q.h)) : 0), bx, tw, R }; }
     r.st = st; return (BK[key] = r); }
   function placeBlk(x, mx, my, as) { const B = blk(x, as); const p = P[x.id]; const ks = kids(x.id); if (!ks.length) return;
     if (B.st === 'list') { const br = p.virt && p.fan && my > 0; const tx = p.cx - mx * (p.w / 2 - (p.virt ? 0 : MM.lt)); let y = br ? p.cy - (B.h - MM.lg) / 2 : p.cy + my * (p.h / 2 + MM.lg);
-      ks.forEach((c, i) => { const q = P[c.id], bq = B.bx[i]; const lsd = c.ls && kids(c.id).length; q.cx = q.virt ? tx : tx + mx * (MM.lk + q.w / 2); q.cy = lsd ? y + my * q.h / 2 : y + my * (q.sa != null ? (my > 0 ? (q.uh || 0) + q.sa : bq.h - (q.uh || 0) - q.sa) : bq.h / 2); y += my * (bq.h + MM.vg);
+      ks.forEach((c, i) => { const q = P[c.id], bq = B.bx[i]; const lsd = c.ls && kids(c.id).length; q.cx = q.virt ? tx : tx + mx * (MM.lk + q.w / 2); q.cy = y + my * B.off[i];
         q.side = mx; q.dir = mx > 0 ? 'r' : 'l'; delete q.vs; q.el = { x: tx, y0: p.cy + my * p.h / 2, mx, my: br ? (q.cy >= p.cy ? 1 : -1) : my };
         if (lsd) placeBlk(c, mx, my); else if (kids(c.id).length) placeKids(c, mx); }); return; }
     const sideRow = p.virt && p.fan; const ox = sideRow ? (p.side > 0 ? p.cx - B.R.lo : p.cx - B.R.hi) : p.cx; const ytop = p.cy + my * (p.virt ? 12 : p.h / 2 + MM.vv);
