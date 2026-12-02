@@ -71,7 +71,8 @@ function insCircles() {
   return C;
 }
 
-function insightData() {
+function insightData() { return counted(insightData0); }
+function insightData0() {
   const key = JSON.stringify([T0, Object.keys(M.log).length, (M.settings.exps || []).length, M.example, M.settings.insCols || {}, insMine(), M.settings.insEdit || {}, M.settings.insHealth || null, M.tags || {}]) + insHash(JSON.stringify(M.log) + JSON.stringify(M.study || {}) + JSON.stringify(M.feel || {}) + JSON.stringify(M.items));
   if (insCache && insCache.key === key) return insCache.D;
   const days = Array.from({ length: INS_N }, (_, k) => addDays(T0, k - INS_N + 1));
