@@ -17,7 +17,7 @@ const recOf = (d) => (M.recov || {})[d] || null;
 const mvGen = () => Object.keys(M.items).find((k) => { const it = I(k); return it.type === 'slot' && (it.opens === 'training' || it.opens === 'move') && !(it.tcat && it.tcat === woCat()) && placements(k).some((p) => G(p) && G(p).style === 'dayblock'); }) || null;
 const stSet = () => Object.assign({ wo: 3, ex: 2, weeks: 4 }, (M.settings || {}).streak || {});
 // only sessions that stand in for their generic item count: an extra one set apart (nogen) doesn't (the owner, 2026-11-30)
-const catDone = (c, d) => !!c && kidsOf(c).some((k) => !I(k).nogen && isDone(k, d));
+const catDone = (c, d) => !!c && !unfin(d) && kidsOf(c).some((k) => !I(k).nogen && isDone(k, d));
 const mvDone = (d) => trainCats().filter((c) => c !== woCat()).some((c) => catDone(c, d));
 const srCol = (c, f) => (c && G(c) && G(c).color) || f;
 const SR_FADE = (c) => `color-mix(in oklab, ${c} 55%, var(--page))`;
@@ -25,13 +25,13 @@ const SR_FADE = (c) => `color-mix(in oklab, ${c} 55%, var(--page))`;
 function srFirst() { if (WKC.has('_srfirst')) return WKC.get('_srfirst'); const ks = new Set(trainCats().flatMap(kidsOf));
   const f = Object.keys(M.log || {}).filter((d) => /^\d{4}-\d\d-\d\d$/.test(d)).sort().find((d) => Object.keys(M.log[d] || {}).some((k) => ks.has(k) && isDone(k, d))) || T0;
   WKC.set('_srfirst', f); return f; }
-function srMove(d, f, C) { if (d < f) return { s: 'none' };
+function srMove(d, f, C) { if (d < f) return { s: 'none' }; if (unfin(d)) return { s: 'miss' }; // an unfinished day is skipped: it breaks the streak (the owner, 2026-12-02)
   if (mvDone(d)) return { s: 'done', c: recOf(d) ? C.rec : C.mv };
   if (catDone(woCat(), d)) return { s: 'kept', c: C.wo };
   return d === T0 ? { s: 'wait' } : { s: 'miss' }; }
 function srNeed(n, d, wo) { if (!wo) return n; const m = weekStart(d); let r = 0; for (let i = 0; i < 7; i++) if (recOf(addDays(m, i))) r++; return Math.max(0, n - r); }
 function srCount(c, m, upto) { let k = 0; for (let i = 0; i < 7; i++) { const x = addDays(m, i); if (upto && x >= upto) break; if (catDone(c, x)) k++; } return k; }
-function srFreq(c, n, d, f, wo, col, C) { if (d < f) return { s: 'none' };
+function srFreq(c, n, d, f, wo, col, C) { if (d < f) return { s: 'none' }; if (unfin(d)) return { s: 'miss' };
   if (wo && recOf(d)) return { s: 'kept', c: C.rec };
   if (catDone(c, d)) return { s: 'done', c: col };
   const m = weekStart(d), need = srNeed(n, d, wo);

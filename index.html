@@ -41,6 +41,8 @@ header.top{display:flex;align-items:center;gap:0;padding:0 0 0 16px;height:46px;
 .hb{width:40px;height:44px;display:grid;place-items:center;font-size:20px;color:var(--ink2)}
 .editbar{display:flex;align-items:center;gap:12px;padding:6px 16px 6px 20px;background:var(--wash);color:var(--ink2);border-bottom:1px solid var(--washline);font-size:13px;flex-shrink:0}
 .editbar span{flex:1}
+.finbar span{letter-spacing:.12em;text-transform:uppercase;font-size:11px}.finbar button{border-color:var(--line,currentColor)}
+.finrow{display:flex;align-items:center;gap:12px;margin:10px 2px 4px;padding:8px 0;border-top:1px solid var(--line,rgba(0,0,0,.12));border-bottom:1px solid var(--line,rgba(0,0,0,.12))}.finrow .mono{flex:1;letter-spacing:.12em;text-transform:uppercase;font-size:11px;color:var(--quiet)}.finrow button{font-weight:600;text-decoration:underline;text-underline-offset:3px}
 .editbar button{height:32px;padding:0 14px;border-radius:16px;border:1px solid var(--card);font-weight:600}
 .body{flex:1;min-height:0;display:flex}
 main{flex:1;min-width:0;overflow-y:auto;overflow-x:hidden;padding:12px 12px 24px 16px;overscroll-behavior:contain}
@@ -1750,11 +1752,30 @@ function seenDay() { M.seen = M.seen || {}; if (!M.seen[T0]) { M.seen[T0] = 1; r
 const firstDay = () => { let f = T0; const see = (k) => { if (k < f && /^\d{4}-\d\d-\d\d$/.test(k)) f = k; };
   Object.keys(M.log || {}).forEach((k) => { if (Object.keys(M.log[k] || {}).length) see(k); }); Object.keys(M.seen || {}).forEach(see); Object.keys(M.frozen || {}).forEach(see); return f; };
 function skipped(d) { if (d >= T0 || d < firstDay() || (M.seen || {})[d] || isBad(d)) return false; const L0 = M.log[d]; if (L0 && Object.keys(L0).length) return false; if ((M.frozen || {})[d] || ((M.photos || {})[d] || []).length || ((M.missed || {})[d] && Object.keys(M.missed[d]).length)) return false; return true; }
+// FINISH YESTERDAY (the owner, 2026-12-02): a day counts once its evening check-in is done. Without it the day's data is
+// unreliable, so the next morning asks whether to finish it. Finishing puts the whole app back on that day (M.settings.fin):
+// T0 is that day until the evening check-in is done or I press Done. A day I leave unfinished counts as skipped: grey dashed
+// ring in the calendar, left out of Insight, and it breaks streaks. Only days from the release on are checked.
+const FIN_FROM = '2026-12-01';
+const eveCi = () => { const k = Object.keys(M.items).find((x) => I(x).type === 'checkin' && I(x).which === 'evening'); return k || null; };
+function unfin(d) { if (d < FIN_FROM || d >= T0) return false; const key = '_unfin' + d; if (WKC.has(key)) return WKC.get(key);
+  const e = eveCi(); const r = !!e && !isDone(e, d) && (M.badDays || {})[d] !== 'skip' && !skipped(d) && d >= firstDay(); WKC.set(key, r); return r; }
+const finOn = () => { const f = (M.settings || {}).fin; return !!f && f < appDay(); };
+const finDays = () => { const out = []; for (let x = FIN_FROM; x < T0; x = addDays(x, 1)) if (unfin(x)) out.push(x); return out; };
+// stats read my data without the unfinished days: M is swapped for a copy without them while fn runs (never saved)
+function counted(fn) { const gone = new Set(finDays()); if (!gone.size) return fn(); const real = M, m = Object.assign({}, real);
+  Object.keys(real).forEach((k) => { const v = real[k]; if (['settings', 'items', 'groups', 'areas', 'pages'].includes(k) || !v || typeof v !== 'object' || Array.isArray(v)) return;
+    const ks = Object.keys(v); if (!ks.some((x) => gone.has(x))) return; const c = {}; ks.forEach((x) => { if (!gone.has(x)) c[x] = v[x]; }); m[k] = c; });
+  WKC.clear(); M = m; try { return fn(); } finally { M = real; WKC.clear(); } }
+// go back to a day to finish it, and come back to today
+function finStart(d) { M.settings.fin = d; save(); T0 = d; S.day = d; S.sday = d; S.monthOf = d.slice(0, 7); S.smonthOf = d.slice(0, 7); S.area = 'plan'; S.page = 'today'; S.insOn = false; S.sheet = null; S.dayComp = null; render(); renderLayer(); }
+function finEnd(msg) { const d = M.settings.fin; delete M.settings.fin; save(); dayTick(); S.day = T0; S.monthOf = T0.slice(0, 7); render(); if (msg && d) flash(msg.replace('%', fmtDate(d))); }
+function finBoot() { if (!(M.settings || {}).fin) return; if (!finOn()) { delete M.settings.fin; return; } T0 = M.settings.fin; S.day = T0; S.sday = T0; S.monthOf = T0.slice(0, 7); S.smonthOf = T0.slice(0, 7); }
 // the days to ask about when I come back: skipped ones since I last answered, up to a month back
 function skipList() { const stop = M.settings.skipAsk || ''; const out = []; for (let x = addDays(T0, -1); x > stop && out.length < 60 && skipped(x); x = addDays(x, -1)) out.unshift(x); return out; } // the days I was away just now, back to the last day I used it
 // days whose meal plan question I haven't answered yet; the welcome-back sheet comes back until they're done (2026-11-20)
 const foodPend = () => ((M.settings || {}).foodPend || []).filter((x) => !(M.foodMark || {})[x]);
-function skipCheck() { if (S.sheet || S.edit) return; if (skipList().length || foodPend().length) openSheet({ kind: 'skipped', title: 'Welcome back' }); else if (!M.settings.skipAsk || M.settings.skipAsk < addDays(T0, -1)) { M.settings.skipAsk = addDays(T0, -1); save(); } }
+function skipCheck() { if (S.sheet || S.edit || finOn()) return; if (skipList().length || foodPend().length) openSheet({ kind: 'skipped', title: 'Welcome back' }); else if (unfin(addDays(T0, -1)) && M.settings.finAsk !== addDays(T0, -1)) { M.settings.finAsk = addDays(T0, -1); save(); openSheet({ kind: 'finask', title: 'I didn’t finish yesterday', d: addDays(T0, -1) }); } else if (!M.settings.skipAsk || M.settings.skipAsk < addDays(T0, -1)) { M.settings.skipAsk = addDays(T0, -1); save(); } }
 const badList = () => ((G('g-bad') || {}).kids || []).filter((id) => I(id));
 // a two-parter I start on a bad day (from Rescheduled) joins that day's list, on Today and on the Schedule, until part two is done (the owner, 2026-11-30)
 const badTwo = (d) => d < T0 ? [] : Object.keys(M.half || {}).filter((id) => I(id) && I(id).two && halfDay(M.half[id]) <= d).concat(d === T0 ? twoDoneIds(d).filter((id) => ((M.twoDone || {})[d] || {})[id]) : []);
@@ -1967,7 +1988,7 @@ function linkPass(d) { const L0 = M.log[d] = M.log[d] || {};
   Object.keys(M.items).forEach((id) => { const ls = I(id).links; if (!ls || !ls.length || !linkDone(id, d)) return; ls.forEach((t) => { if (!I(t) || t === id || L0[t] != null) return; L0[t] = linkVal(t); L0['ln:' + t] = id; }); });
   if (!Object.keys(L0).length) delete M.log[d]; }
 function change(fn, msg, canUndo = true) { freezePast(); const before = JSON.stringify(M); if (HIST.last == null) HIST.last = before; HIST.t = 0; let m0 = null; try { m0 = morningId() && isDone(morningId(), T0); } catch (_) {} fn(); try { mSync(m0); } catch (_) {} keepToday(); try { linkPass(T0); if (S.day && S.day < T0) linkPass(S.day); } catch (_) {} try { snapDay(T0); if (S.day && S.day < T0 && S.area === 'plan') snapDay(S.day); } catch (_) {} save(); HIST.t = 0; render(); } // no pop-up when I tick or save (2026-11-10); undo history is kept by save()
-function dayTick() { const t = appDay(); if (t === T0) return; const old = T0; T0 = t; try { halfRoll(M); seenDay(); save(); } catch (_) {} setTimeout(skipCheck, 600); if (S.day === old) S.day = t; if (S.sday === old) S.sday = t; if (S.monthOf === old.slice(0, 7)) S.monthOf = t.slice(0, 7); S.dayComp = null; render(); }
+function dayTick() { const t = finOn() ? M.settings.fin : appDay(); if (t === T0) return; const old = T0; T0 = t; try { halfRoll(M); seenDay(); save(); } catch (_) {} setTimeout(skipCheck, 600); if (S.day === old) S.day = t; if (S.sday === old) S.sday = t; if (S.monthOf === old.slice(0, 7)) S.monthOf = t.slice(0, 7); S.dayComp = null; render(); }
 setInterval(dayTick, 30000); document.addEventListener('visibilitychange', () => { if (!document.hidden) dayTick(); }); window.addEventListener('focus', dayTick);
 // every change is a step (2026-11-12: undo several steps, then redo): save() compares with the last state it saw; changes
 // close together (typing) make one step. Loading data starts the history afresh (HIST.last = null).
@@ -1995,7 +2016,7 @@ function render() { WKC.clear(); bkDot(); setTimeout(navTrack, 0);
   $('#phone').classList.toggle('bview', S.area === 'notebook' && S.nbView === 'board' && !S.insOn);
   // Today's title is the day I'm looking at (Stone, 2026-11-23)
   $('#ttl').innerHTML = pg ? (S.edit ? `<span data-nm="p:${S.page}" ${ce()}>${esc(pg.name)}</span>` : S.area === 'plan' && S.page === 'today' && !S.insOn ? longDate(S.day) : esc(pg.name)) : esc(A.name);
-  $('#editbar').innerHTML = S.edit ? `<div class="editbar" role="status"><span>Editing</span></div>` : '';
+  $('#editbar').innerHTML = S.edit ? `<div class="editbar" role="status"><span>Editing</span></div>` : finOn() ? `<div class="editbar finbar" role="status"><span class="mono">Finishing ${esc(fmtDate(T0))}</span><button data-a="finend">Done</button></div>` : '';
   // in edit mode Done takes the place of the + (2026-11-04)
   { const db = $('#donebtn'); if (db) db.hidden = !S.edit; }
   $('#rail').innerHTML = A.pages.length ? `<nav role="tablist" aria-label="${esc(A.name)} pages">${A.pages.map((p) => `<button role="tab" data-page="${p}" aria-selected="${p === S.page}"><span class="vl">${esc(M.pages[p].name)}</span></button>`).join('')}</nav>` : '';
@@ -2031,7 +2052,7 @@ function render() { WKC.clear(); bkDot(); setTimeout(navTrack, 0);
 // bpart = bad day with some left, bempty = bad day with nothing in it. Skipped days stay empty with a grey date.
 function dayStamp(d, c) { const s = M.snap[d];
   if (c === 'x') return null; if (c === 'f') return trainStar(d) ? 'train' : null;
-  if (d > T0 || skipped(d)) return null;
+  if (d > T0 || skipped(d) || unfin(d)) return null;
   if (isBad(d)) { if (s && s.bdue > 0 && s.bdone >= s.bdue) return 'bad'; if (d === T0) return null; return M.badDays[d] !== 'skip' && s && s.bdone > 0 ? 'bpart' : 'bempty'; } // nothing logged (or a skipped day I made bad) = empty bad day
   if (!s || !(s.due > 0)) return null; if (s.done >= s.due) return 'plan'; return d < T0 ? 'part' : null; }
 // Stone (2026-11-23): Today and Schedule show one full-colour dot per day: large when the day's list is all done, small when not.
@@ -2045,9 +2066,9 @@ function dayCell(d, inMonth = true, c = 't') {
   const selD = c === 's' ? (S.sview === 'day' ? S.sday : null) : c === 'f' ? (S.fday || T0) : c === 'x' ? (S.xday || T0) : S.day;
   const ck = c === 's' ? 'sched' : c === 'f' ? 'train' : 'plan'; // what shows is set in edit mode › Calendars
   const aw = c === 'x' ? tripsOn(d)[0] || null : awayOf(ck, d); // the Expeditions calendar always shows its trips (2026-11-06)
-  const sk = (c === 't' || c === 's') && !aw && skipped(d); // a day I never opened the app (2026-11-20)
+  const sk = (c === 't' || c === 's') && !aw && (skipped(d) || unfin(d)); // a day I never opened the app (2026-11-20)
   const st = aw ? null : dayStamp(d, c);
-  return `<button class="day fday ${d === selD ? 'sel' : ''} ${d === T0 ? 'today' : ''} ${inMonth ? '' : 'out'}${sk ? ' skip' : ''}${awayCls(aw, d)}" data-a="pickday" data-c="${c}" data-v="${d}" aria-label="${fmtDate(d)}${aw ? ', away: ' + esc(aw.name) : st ? STAMP_SAY[st] : sk ? ', skipped' : ''}">
+  return `<button class="day fday ${d === selD ? 'sel' : ''} ${d === T0 ? 'today' : ''} ${inMonth ? '' : 'out'}${sk ? ' skip' : ''}${awayCls(aw, d)}" data-a="pickday" data-c="${c}" data-v="${d}" aria-label="${fmtDate(d)}${aw ? ', away: ' + esc(aw.name) : st ? STAMP_SAY[st] : sk ? (unfin(d) ? ', not finished, skipped' : ', skipped') : ''}">
     ${aw || c === 'x' ? '' : calLines(ck, d)}<span class="dh"><span class="n">${parse(d).getDate()}</span>${aw || c === 'x' ? '' : calDotsHtml(ck, d)}</span>${c === 't' || c === 's' ? (aw || sk ? '' : dayDot(d)) : c === 'f' && !aw ? trainDot(d) : ''}</button>`;
 }
 function renderCal(c = 't') {
@@ -2219,7 +2240,7 @@ function renderToday() {
       <div class="list" data-list="g-bad">${shownB.map((id) => itemRow(id, 'g-bad', d)).join('')}${S.edit ? `<button class="addrow" data-a="addtask" data-in="g-bad"><span class="plus">+</span>Add to ${esc(g.name)}</button><button class="addrow" data-a="badpick"><span class="plus">+</span>Add one of my items</button>` : ''}</div></section>`; };
   let h = renderCal() + calEdit(); // the calendar stays in edit mode so calendar changes show live (2026-11-06)
   if (d > T0) h += `<div class="mono" style="margin:8px 2px">Coming up on ${fmtDate(d)}</div>`; // past days: the calendar shows the date (2026-11-08)
-  if (d < T0 && !S.edit) return h + pastDay(d);
+  if (d < T0 && !S.edit) return h + (unfin(d) && !finOn() ? `<div class="finrow"><span class="mono">Not finished · skipped</span><button data-a="finstart" data-v="${d}">Finish this day</button></div>` : '') + pastDay(d);
   const PD = placeDay(d); const at = {}; PD.forEach((o) => { at[o.id] = o.a; });
   /* a waiting part two sits on Today where it sits on the Schedule: in that block, at that time (the owner, 2026-11-25) */
   if (live) PD.filter((o) => o.two).forEach((o) => { at[o.id] = o.a; const src = DL.find((x) => x.items.includes(o.id)), dst = DL.find((x) => x.b === o.blk); if (src && dst && src !== dst) { src.items = src.items.filter((k) => k !== o.id); dst.items.push(o.id); } });
@@ -2247,7 +2268,7 @@ function renderToday() {
   if (S.edit) h += `<div style="margin-top:10px"><button class="addcard" data-a="addblock">+ Add day block</button></div>`;
   if (live && !S.edit) {
     const doneIds = DL.flatMap((x) => x.items.concat(x.appts || []).filter((id) => !(I(id) && I(id).brk) /* breaks never list here (the owner, 2026-11-25) */ && instDone(id, d, (x.appts || []).includes(id) ? null : instK(x.b, id))).map((id) => ({ id, b: x.b, k: isMulti(id) ? instK(x.b, id) : null }))).concat(bad ? badList().filter((id) => isDone(id, d)).map((id) => ({ id, b: 'g-bad' })).concat(badMoved(d).filter((o) => isDone(o.id, d))) : []).filter((o, i, A) => A.findIndex((z) => z.id === o.id && z.k == o.k) === i);
-    if (doneIds.length) h += `<div class="donebox"><button class="donebtn" data-a="showdone">${fold(S.showDone)} Done today · ${doneIds.length}</button>
+    if (doneIds.length) h += `<div class="donebox"><button class="donebtn" data-a="showdone">${fold(S.showDone)} ${finOn() ? 'Done' : 'Done today'} · ${doneIds.length}</button>
       ${S.showDone ? doneIds.map(({ id, k }) => `<button class="drow" data-a="tick" data-ref="${id}"${k != null ? ` data-k="${k}"` : ''} aria-label="${esc(tnm(id))}, done. Tap to change"><span class="circ ${String(val(d, id) || '').startsWith('much') ? 'much' : 'done'}" style="--c:${colorOf(id)}"></span><span>${inm(id)}${String(val(d, id) || '').startsWith('much') ? ' · too much' : ''}</span></button>${k == null && I(id).type === 'routine' ? mTickUI(id, d).replace('class="fld"', 'class="fld" style="margin:2px 0 10px 34px"') : ''}`).join('') : ''}</div>`;
     const mis = missedOn(d).filter((id) => !I(id).brk);
     if (mis.length) h += `<div class="donebox"><button class="donebtn" data-a="showmissed">${fold(S.showMissed)} Missed · ${mis.length}</button>
@@ -2749,6 +2770,7 @@ function sheetBody() {
     // started on an earlier day: I can say which day I did part two
     if (days.length) return `<p class="note" style="font-size:14px">When did I finish it?</p><div class="chips" style="margin-top:6px">${days.reverse().map((x) => `<button class="chip" data-a="twoon" data-ref="${s.ref}" data-v="${x}">${esc(relDay(x))}</button>`).join('')}</div><div class="btns"><button class="btn dark" data-a="twoyes" data-ref="${s.ref}">Today</button><button class="btn" data-a="closesheet">Not yet</button></div>`;
     return `<p class="note" style="font-size:14px">Did I finish it?</p><div class="btns"><button class="btn dark" data-a="twoyes" data-ref="${s.ref}">Yes, done</button><button class="btn" data-a="closesheet">Not yet</button></div>`; }
+  if (s.kind === 'finask') return `<p class="note" style="font-size:14px">${esc(longDate(s.d))}. My evening check-in isn’t done, so the day isn’t finished. If I leave it, it counts as skipped.</p><div class="btns"><button class="btn dark" data-a="finstart" data-v="${s.d}">Finish it now</button><button class="btn" data-a="finleave">Leave it</button></div>`;
   if (s.kind === 'skipped') { const B = skipList(); const D = [...new Set(foodPend().concat(B))].sort(); const P = s.pick || [], F = s.food || {};
     // Welcome back as a calendar (Stone, 2026-11-23): a table per week with the days I missed; I tick which were bad days
     // and tap each meal plan cell through followed, failed and skipped
@@ -3125,11 +3147,14 @@ document.addEventListener('click', (e) => {
     case 'twoon': S.sheet = null; twoFinishOn(ref, v); break;
     case 'skippick': { const P = S.sheet.pick = S.sheet.pick || []; const i = P.indexOf(v); if (i >= 0) P.splice(i, 1); else P.push(v); renderLayer(); return true; }
     case 'skipfood': { const F = S.sheet.food = S.sheet.food || {}; const nx = { '': 'ok', ok: 'fail', fail: 'skip' }[F[ref] || '']; if (nx) F[ref] = nx; else delete F[ref]; renderLayer(); return true; }
+    case 'finstart': finStart(v); break;
+    case 'finend': finEnd(); break;
+    case 'finleave': S.sheet = null; render(); renderLayer(); break;
     case 'skipbad': { const P = (S.sheet && S.sheet.pick) || []; const F = (S.sheet && S.sheet.food) || {}; const Dq = [...new Set(foodPend().concat(skipList()))]; S.sheet = null; change(() => { M.settings.foodPend = Dq.filter((x) => !F[x]); M.badDays = M.badDays || {}; P.forEach((x) => { M.badDays[x] = 'skip'; }); M.foodMark = M.foodMark || {}; Object.keys(F).forEach((x) => { M.foodMark[x] = F[x]; }); M.settings.skipAsk = addDays(T0, -1); P.forEach((x) => snapDay(x)); }, P.length ? (P.length === 1 ? 'Made it a bad day' : 'Made them bad days') : null); break; }
     case 'step': { const it = I(ref); const k = sKey(v, ref); const was = val(T0, k); change(() => { if (was) delete L(T0)[k]; else { L(T0)[k] = 'done'; if (M.missed && M.missed[T0]) delete M.missed[T0][k]; }
       if (k !== ref) { if (Object.keys(L(T0)).some((x) => x.startsWith(ref + '@') && L(T0)[x])) L(T0)[ref] = 'done'; else delete L(T0)[ref]; } }, was ? 'Unticked ' + it.name : null); break; }
     case 'checkin': openSheet({ kind: 'checkin', ref, title: I(ref).name }); break;
-    case 'cidone': { const was = val(T0, v); change(() => { if (was) { delete L(T0)[v]; if (I(v).which === 'morning') delete L(T0)['ci-mfeel']; } else L(T0)[v] = 'done'; }, was ? 'Check-in not done' : 'Check-in done'); S.sheet = null; render(); break; }
+    case 'cidone': { const was = val(T0, v); change(() => { if (was) { delete L(T0)[v]; if (I(v).which === 'morning') delete L(T0)['ci-mfeel']; } else L(T0)[v] = 'done'; }, was ? 'Check-in not done' : 'Check-in done'); S.sheet = null; render(); if (!was && finOn() && v === eveCi()) finEnd('Finished %'); break; }
     case 'much': { const r = S.sheet.ref; if (G(r)) { const x = G(r); x.muchK = Object.assign({}, x.muchK || {}, { [T0]: v || '' }); if (x.act && x.muchAuto === T0 && I(x.act)) L(T0)[x.act] = v ? 'much:' + v : 'much'; } else L(T0)[r] = v ? 'much:' + v : 'much'; save(); S.sheet = null; render(); break; }
     case 'open': openItem(ref); break;
     case 'gear': if (I(ref) && I(ref).type === 'tracker') { openSheet({ kind: 'tracker', ref, title: 'Tracker', draft: JSON.parse(JSON.stringify(I(ref))) }); break; } if (G(ref)) openSheet({ kind: 'group', ref, title: G(ref).style === 'dayblock' ? 'Day block' : 'Category' }); else openItem(ref); break;
@@ -4419,7 +4444,7 @@ function healthAction(act, a, ref, v) {
     case 'feelcfg': S.sheet.cfg = !S.sheet.cfg; renderLayer(); return true;
     case 'cifinish': { const ci = v; const now = new Date(); const at = pad(now.getHours()) + ':' + pad(now.getMinutes());
       const f0 = (S.sheet && S.sheet.feel0) || []; const cf = I(ci).which === 'morning' ? (M.feel[T0] || []).filter((w) => !f0.includes(w)) : null;
-      change(() => { L(T0)[ci] = 'done@' + at; if (cf) { const mf = [...new Set(((M.log[T0] || {})['ci-mfeel'] || []).concat(cf))]; if (mf.length) L(T0)['ci-mfeel'] = mf; } }, (I(ci).which === 'morning' ? 'Good morning' : 'Good night') + '. Check-in saved'); S.sheet = null; render(); return true; }
+      change(() => { L(T0)[ci] = 'done@' + at; if (cf) { const mf = [...new Set(((M.log[T0] || {})['ci-mfeel'] || []).concat(cf))]; if (mf.length) L(T0)['ci-mfeel'] = mf; } }, (I(ci).which === 'morning' ? 'Good morning' : 'Good night') + '. Check-in saved'); S.sheet = null; render(); if (finOn() && ci === eveCi()) finEnd('Finished %'); return true; }
     // Adding to a group (2026-11-02): first pick the type, then its settings screen
     case 'addtracker': openSheet({ kind: 'ttype', in: a.dataset.in, title: 'Add to ' + G(a.dataset.in).name }); return true;
     case 'ttpick': { const gin = S.sheet.in; const kind = v === 'avoid' || v === 'yesno' ? 'behaviour' : 'experience';
@@ -5337,7 +5362,8 @@ function insCircles() {
   return C;
 }
 
-function insightData() {
+function insightData() { return counted(insightData0); }
+function insightData0() {
   const key = JSON.stringify([T0, Object.keys(M.log).length, (M.settings.exps || []).length, M.example, M.settings.insCols || {}, insMine(), M.settings.insEdit || {}, M.settings.insHealth || null, M.tags || {}]) + insHash(JSON.stringify(M.log) + JSON.stringify(M.study || {}) + JSON.stringify(M.feel || {}) + JSON.stringify(M.items));
   if (insCache && insCache.key === key) return insCache.D;
   const days = Array.from({ length: INS_N }, (_, k) => addDays(T0, k - INS_N + 1));
@@ -6425,7 +6451,7 @@ const recOf = (d) => (M.recov || {})[d] || null;
 const mvGen = () => Object.keys(M.items).find((k) => { const it = I(k); return it.type === 'slot' && (it.opens === 'training' || it.opens === 'move') && !(it.tcat && it.tcat === woCat()) && placements(k).some((p) => G(p) && G(p).style === 'dayblock'); }) || null;
 const stSet = () => Object.assign({ wo: 3, ex: 2, weeks: 4 }, (M.settings || {}).streak || {});
 // only sessions that stand in for their generic item count: an extra one set apart (nogen) doesn't (the owner, 2026-11-30)
-const catDone = (c, d) => !!c && kidsOf(c).some((k) => !I(k).nogen && isDone(k, d));
+const catDone = (c, d) => !!c && !unfin(d) && kidsOf(c).some((k) => !I(k).nogen && isDone(k, d));
 const mvDone = (d) => trainCats().filter((c) => c !== woCat()).some((c) => catDone(c, d));
 const srCol = (c, f) => (c && G(c) && G(c).color) || f;
 const SR_FADE = (c) => `color-mix(in oklab, ${c} 55%, var(--page))`;
@@ -6433,13 +6459,13 @@ const SR_FADE = (c) => `color-mix(in oklab, ${c} 55%, var(--page))`;
 function srFirst() { if (WKC.has('_srfirst')) return WKC.get('_srfirst'); const ks = new Set(trainCats().flatMap(kidsOf));
   const f = Object.keys(M.log || {}).filter((d) => /^\d{4}-\d\d-\d\d$/.test(d)).sort().find((d) => Object.keys(M.log[d] || {}).some((k) => ks.has(k) && isDone(k, d))) || T0;
   WKC.set('_srfirst', f); return f; }
-function srMove(d, f, C) { if (d < f) return { s: 'none' };
+function srMove(d, f, C) { if (d < f) return { s: 'none' }; if (unfin(d)) return { s: 'miss' }; // an unfinished day is skipped: it breaks the streak (the owner, 2026-12-02)
   if (mvDone(d)) return { s: 'done', c: recOf(d) ? C.rec : C.mv };
   if (catDone(woCat(), d)) return { s: 'kept', c: C.wo };
   return d === T0 ? { s: 'wait' } : { s: 'miss' }; }
 function srNeed(n, d, wo) { if (!wo) return n; const m = weekStart(d); let r = 0; for (let i = 0; i < 7; i++) if (recOf(addDays(m, i))) r++; return Math.max(0, n - r); }
 function srCount(c, m, upto) { let k = 0; for (let i = 0; i < 7; i++) { const x = addDays(m, i); if (upto && x >= upto) break; if (catDone(c, x)) k++; } return k; }
-function srFreq(c, n, d, f, wo, col, C) { if (d < f) return { s: 'none' };
+function srFreq(c, n, d, f, wo, col, C) { if (d < f) return { s: 'none' }; if (unfin(d)) return { s: 'miss' };
   if (wo && recOf(d)) return { s: 'kept', c: C.rec };
   if (catDone(c, d)) return { s: 'done', c: col };
   const m = weekStart(d), need = srNeed(n, d, wo);
@@ -9463,12 +9489,13 @@ try { Object.assign(S.open, JSON.parse(localStorage.getItem('daybook3-open') || 
 try { Object.assign(S, JSON.parse(localStorage.getItem('daybook3-fold') || '{}')); } catch (e) {} // closed Health categories stay closed on this device
 try { const s = localStorage.getItem('daybook3'); if (s) M = migrate(JSON.parse(s)); } catch (e) {} HIST.last = null;
 if (!M.settings.plutchik1 || !M.settings.dyads1 || !M.settings.vb1) M = migrate(M); // steps that need data defined later in this file (feelings families)
+finBoot();
 freezePast();
 render();
 (async () => {
   try { db = await (window.claude && window.claude.use ? window.claude.use('db') : null); } catch (e) { db = null; }
   if (!db) { hostBoot(); return; }
   docRef = db.doc('state/main');
-  try { const snap = await docRef.get(); const m = snap.exists && snap.data() && snap.data().model; if (m) { M = migrate(JSON.parse(m)); HIST.last = null; HIST.past = []; HIST.fut = []; freezePast(); render(); } else save(); } catch (e) {}
+  try { const snap = await docRef.get(); const m = snap.exists && snap.data() && snap.data().model; if (m) { M = migrate(JSON.parse(m)); HIST.last = null; HIST.past = []; HIST.fut = []; finBoot(); freezePast(); render(); } else save(); } catch (e) {}
 })();
 </script>
