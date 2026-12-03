@@ -2312,7 +2312,8 @@ function lateTwo(out, d) { if (d !== T0 || !out.length) return out; const lb = o
     const m = due.getHours() * 60 + due.getMinutes() + (iso(due) !== d ? 1440 : 0); if (m + (it.dur || 30) <= end) return;
     out.forEach((x) => { x.items = x.items.filter((k) => k !== id); }); lb.items.push(id); }); return out; }
 function slotDrop(out, d = T0) {
-  const all = out.flatMap((x) => x.items); const sids = typeof subjIds === 'function' ? new Set(subjIds().flatMap(sIds)) : new Set(); const cids = typeof choreIds === 'function' ? new Set(choreIds()) : new Set();
+  // real work I marked missed still stands in for its generic item: the generic doesn't come back when I miss it (the owner, 2026-12-03)
+  const all = out.flatMap((x) => x.items).concat(missedOn(d)); const sids = typeof subjIds === 'function' ? new Set(subjIds().flatMap(sIds)) : new Set(); const cids = typeof choreIds === 'function' ? new Set(choreIds()) : new Set();
     const tids = typeof trainCats === 'function' ? new Set(trainCats().flatMap(kidsOf)) : new Set(); const hobOn = typeof hobArea === 'function' && all.some((id) => hobArea(id) && planned(id, d));
     const studyOn = all.some((id) => (sids.has(id) || (I(id) && I(id).part && sids.has(I(id).part))) && planned(id, d)), choreOn = all.some((id) => cids.has(id) && planned(id, d)), moveOn = all.some((id) => tids.has(id) && planned(id, d));
     if (studyOn || choreOn || moveOn || hobOn) out.forEach((x) => { x.items = x.items.filter((id) => !(I(id) && I(id).type === 'slot' && ((I(id).opens === 'study' && studyOn) || (I(id).opens === 'chores' && choreOn) || (I(id).opens === 'training' && all.some((k) => slotTrainIds(id).has(k) && planned(k, d))) || (I(id).opens === 'hobbies' && hobOn)))); });
@@ -2327,7 +2328,7 @@ function choreSwap(DL, d) {
   // a workout that took the generic item's place takes its followers (a shower) along, so they stay right behind it (the owner, 2026-11-24)
   afterWork(DL, d, DL.chainFol); return DL; }
 function genSwap(DL, d, opens, ids, ok) { const isSlot = typeof opens === 'function' ? opens : (id) => I(id) && I(id).type === 'slot' && I(id).opens === opens;
-  const real = DL.flatMap((x) => x.items).filter((id) => ids.has(id) && ok(id)); if (!real.length) return DL;
+  const real = DL.flatMap((x) => x.items).filter((id) => ids.has(id) && ok(id)); if (!real.length && !missedOn(d).some((id) => ids.has(id) && ok(id))) return DL; // a missed one keeps the generic away too (the owner, 2026-12-03)
   const sx = DL.find((x) => x.items.some(isSlot));
   if (sx) { const mv = (M.dayMove || {})[d] || {}, dT = (M.dayTime || {})[d] || {}; const od = ((M.dayOrder || {})[d] || {})[sx.b] || []; const go = real.filter((id) => !I(id).time && !dT[id] && !mv[id] && !od.includes(id)); /* already placed by hand that day: it stays where I put it (2026-11-24) */
     DL.forEach((x) => { if (x !== sx) x.items = x.items.filter((id) => !go.includes(id)); });
