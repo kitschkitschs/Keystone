@@ -416,7 +416,8 @@ function skipCheck() { if (S.sheet || S.edit || finOn()) return; if (skipList().
 const badList = () => ((G('g-bad') || {}).kids || []).filter((id) => I(id));
 // a two-parter I start on a bad day (from Rescheduled) joins that day's list, on Today and on the Schedule, until part two is done (the owner, 2026-11-30)
 const badTwo = (d) => d < T0 ? [] : Object.keys(M.half || {}).filter((id) => I(id) && I(id).two && halfDay(M.half[id]) <= d).concat(d === T0 ? twoDoneIds(d).filter((id) => ((M.twoDone || {})[d] || {})[id]) : []);
-const badDay = (d) => badList().concat(badTwo(d)).filter((id, i, A) => A.indexOf(id) === i);
+// what I mark missed on a bad day falls away from its list and the Schedule, like on a normal day (the owner, 2026-12-04)
+const badDay = (d) => badList().concat(badTwo(d)).filter((id, i, A) => A.indexOf(id) === i && !isMissed(id, d));
 // add things I already have to the Bad day list, picked rather than typed again (the owner, 2026-11-26). One item, shared:
 // ticking it on a bad day ticks it everywhere. Grouped by area; things that live only on the Bad day list stay out (their × removes them).
 // ---------- one picker for adding things I already have (the owner, 2026-11-26) ----------
@@ -858,7 +859,7 @@ const uiIc = (key, def) => ((M.settings || {}).uiIcons || {})[key] || def;
 function halfDrop(DL) { return DL; } // a started two-part chore no longer stands in for the day's chore (2026-11-14: unfinished doesn't count)
 function snapDay(d, DL) { DL = DL || slotDrop(dayList(d), d); const opt = (id) => optOn(id, d); let due = missedOn(d).filter((id) => !opt(id)).length, done = 0; const seenK = {}; DL.forEach((x) => x.items.concat(x.appts || []).forEach((id) => { if (I(id) && I(id).brk) { if (isDone(id, d)) { due++; done++; } return; } /* a break is optional: it only counts once ticked */ const kk = isMulti(id) && !(x.appts || []).includes(id) ? (seenK[id] = (seenK[id] ?? -1) + 1) : null; const dn = I(id) && I(id).type === 'routine' ? isDone(id, d) && rComplete(id, d) : instDone(id, d, kk); if (opt(id) && !dn) return; due++; if (dn) done++; })); /* an optional item only counts once it's done */ M.snap[d] = { due, done };
   // a bad day is finished when its own list and the day's appointments are done (2026-11-10: an empty Bad day list never finished)
-  if (isBad(d)) { const bl = badDay(d).concat(DL.flatMap((x) => x.appts || [])).filter((id, i, A) => A.indexOf(id) === i); Object.assign(M.snap[d], { bad: 1, bdue: bl.length, bdone: bl.filter((id) => isDone(id, d)).length }); }
+  if (isBad(d)) { const bl = badDay(d).concat(missedOn(d).filter((id) => badList().includes(id)), DL.flatMap((x) => x.appts || [])).filter((id, i, A) => A.indexOf(id) === i); Object.assign(M.snap[d], { bad: 1, bdue: bl.length, bdone: bl.filter((id) => isDone(id, d)).length }); }
   return M.snap[d]; }
 function renderToday() {
   const d = S.edit ? T0 : S.day; const live = d === T0;
@@ -1030,7 +1031,7 @@ function placeDay(d, nat) {
   if (isBad(d)) { const mv = (M.dayMove || {})[d] || {}, dT = (M.dayTime || {})[d] || {}; const BI = blockIds();
     dayListRaw(d).forEach((r) => { const x = DL.find((z) => z.b === r.b); if (x) r.items.forEach((id) => { if (I(id) && I(id).brk && !x.items.includes(id)) x.items.push(id); }); }); // the usual breaks stay (the owner, 2026-11-26)
     const on = new Set(DL.flatMap((x) => x.items));
-    badList().forEach((id) => { const it = I(id); if (!it || it.type === 'appt' || on.has(id)) return; on.add(id); // a two-parter started that day shows only its part two here (the owner, 2026-11-30)
+    badList().forEach((id) => { const it = I(id); if (!it || it.type === 'appt' || on.has(id) || isMissed(id, d)) return; on.add(id); // a two-parter started that day shows only its part two here (the owner, 2026-11-30)
       const b = mv[id] && G(mv[id]) ? mv[id] : dT[id] ? blockAtTime(dT[id]) : BI.find((k) => (G(k).kids || []).includes(id)) || (it.time ? blockAtTime(it.time) : BI[0]);
       const x = DL.find((z) => z.b === b); if (x) x.items.push(id); }); }
   // what each item sits right behind: Always after, blocked behind in edit mode, or the stand-ins for one generic item in a row (2026-11-25)
