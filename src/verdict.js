@@ -509,7 +509,9 @@ function vMenu() {
   if (S.area === 'hobbies' && S.proj && G(S.proj) && !S.insOn) { const x = G(S.proj); h += `<span class="mono">Project</span><button role="menuitem" data-a="projhold" data-ref="${S.proj}">${x.hold ? 'Take off hold' : 'Put on hold'}</button><button role="menuitem" data-a="projdone" data-ref="${S.proj}">Finished</button>`; }
   // modes are switches (2026-11-06)
   h += `<span class="mono">Modes</span><button role="menuitemcheckbox" data-a="studymode" aria-checked="${!!S.studyMode}"><span style="flex:1;text-align:left">Study mode</span><span class="swt" aria-hidden="true" aria-checked="${!!S.studyMode}"></span></button>`;
-  h += `<button role="menuitemcheckbox" data-a="badmode" aria-checked="${isBad(T0)}"><span style="flex:1;text-align:left">Bad day</span><span class="swt" aria-hidden="true" aria-checked="${isBad(T0)}"></span></button>`;
+  { const bd = isBad(T0) && !isBlack(T0), bk = isBlack(T0);
+    h += `<button role="menuitemcheckbox" data-a="badmode" aria-checked="${bd}"><span style="flex:1;text-align:left">Bad day</span><span class="swt" aria-hidden="true" aria-checked="${bd}"></span></button>`;
+    h += `<button role="menuitemcheckbox" data-a="blackmode" aria-checked="${bk}"><span style="flex:1;text-align:left">Black day</span><span class="swt" aria-hidden="true" aria-checked="${bk}"></span></button>`; }
   h += `<button role="menuitemcheckbox" data-a="recmenu" aria-checked="${!!recOf(T0)}"><span style="flex:1;text-align:left">Recovery</span><span class="swt" aria-hidden="true" aria-checked="${!!recOf(T0)}"></span></button>`;
   // Expeditions can be hidden: the folder and Expedition training go (2026-11-06)
   h += `<button role="menuitemcheckbox" data-a="expmode" aria-checked="${expOn()}"><span style="flex:1;text-align:left">Expeditions</span><span class="swt" aria-hidden="true" aria-checked="${expOn()}"></span></button>`;
@@ -648,8 +650,8 @@ document.addEventListener('pointercancel', () => { if (tsw && tsw.on) { tsw.el.c
 // study deadlines on a day (a task group's deadline, or a task's own due date), as terracotta dots for the Today calendar (2026-11-04)
 function deadlinesOn(d) { const out = [];
   subjIds().forEach((s) => sgroupsOf(s).forEach((g) => { const open = kidsOf(g).filter((k) => !sFinished(k));
-    if (G(g).deadline === d && open.length) out.push({ color: '#E0644E' });
-    open.forEach((k) => { if (I(k).due === d && I(k).due !== G(g).deadline) out.push({ color: '#E0644E' }); }); }));
+    if (G(g).deadline === d && open.length) out.push({ color: '#E0644E', name: G(g).name });
+    open.forEach((k) => { if (I(k).due === d && I(k).due !== G(g).deadline) out.push({ color: '#E0644E', name: I(k).name }); }); }));
   return out; }
 
 // the detailed logging block: when did I do it (2026-11-04). Used by Home items and at the bottom of every task's Schedule pop-up.

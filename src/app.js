@@ -384,6 +384,11 @@ function whenText(it) {
 // BAD DAYS (2026-11-08): a bad day (M.badDays[day]) keeps only its appointments and its own Bad day list;
 // everything else scheduled moves on to the next normal day. I can still look at it and tick it on the bad day.
 const isBad = (d) => !!((M.badDays || {})[d]);
+// BLACK DAYS (the owner, 2026-12-11): a level above a bad day, for anguish or executive dysfunction, or both. Its own even
+// smaller list (g-black), the rest moves on like on a bad day. 'black' = lived on the day; 'skip' = a day I skipped and marked
+// afterwards (every skipped day marked afterwards is a black day; bad days are only lived on the day).
+const isBlack = (d) => ['black', 'skip'].includes((M.badDays || {})[d]);
+const badG = (d) => d && isBlack(d) ? 'g-black' : 'g-bad';
 // SKIPPED DAYS (2026-11-20): a past day I never opened the app on. M.seen[day] marks the days I did; for days before
 // that was kept, any log, food diary or saved list counts as a visit. Skipped days show in the calendar.
 function seenDay() { M.seen = M.seen || {}; if (!M.seen[T0]) { M.seen[T0] = 1; return true; } return false; }
@@ -398,7 +403,7 @@ function skipped(d) { if (d >= T0 || d < firstDay() || (M.seen || {})[d] || isBa
 const FIN_FROM = '2026-12-01';
 const eveCi = () => { const k = Object.keys(M.items).find((x) => I(x).type === 'checkin' && I(x).which === 'evening'); return k || null; };
 function unfin(d) { if (d < FIN_FROM || d >= T0) return false; const key = '_unfin' + d; if (WKC.has(key)) return WKC.get(key);
-  const e = eveCi(); const r = !!e && !isDone(e, d) && (M.badDays || {})[d] !== 'skip' && !skipped(d) && d >= firstDay(); WKC.set(key, r); return r; }
+  const e = eveCi(); const r = !!e && !isDone(e, d) && !isBlack(d) /* a black day asks only the basics, the check-in included */ && !skipped(d) && d >= firstDay(); WKC.set(key, r); return r; }
 const finOn = () => { const f = (M.settings || {}).fin; return !!f && f < appDay(); };
 const finDays = () => { const out = []; for (let x = FIN_FROM; x < T0; x = addDays(x, 1)) if (unfin(x)) out.push(x); return out; };
 // stats read my data without the unfinished days: M is swapped for a copy without them while fn runs (never saved)
@@ -412,17 +417,31 @@ function finEnd(msg) { const d = M.settings.fin; delete M.settings.fin; save(); 
 function finBoot() { if (!(M.settings || {}).fin) return; if (!finOn()) { delete M.settings.fin; return; } T0 = M.settings.fin; S.day = T0; S.sday = T0; S.monthOf = T0.slice(0, 7); S.smonthOf = T0.slice(0, 7); }
 // the days to ask about when I come back: skipped ones since I last answered, up to a month back
 function skipList() { const stop = M.settings.skipAsk || ''; const out = []; for (let x = addDays(T0, -1); x > stop && out.length < 60 && skipped(x); x = addDays(x, -1)) out.unshift(x); return out; } // the days I was away just now, back to the last day I used it
+// LOOKING BACK (the owner, 2026-12-11): after marking skipped days black, one report per stretch of days in a row, picked from
+// my usual symptom list without levels. Filled in afterwards, so it is its own kind of data (M.lookBack), counted per stretch,
+// and never part of symptom load or averages. Symptoms logged on a black day I live through count as normal.
+function lookRuns(P) { const out = []; P.slice().sort().forEach((x) => { const r = out[out.length - 1]; if (r && addDays(r[r.length - 1], 1) === x) r.push(x); else out.push([x]); }); return out; }
+const lookName = (run) => { const f = (x) => WD[wd(x)].slice(0, 3) + ' ' + parse(x).getDate(); return run.length > 1 ? f(run[0]) + ' – ' + f(run[run.length - 1]) : f(run[0]); };
+const lookOf = (d) => (M.lookBack || []).filter((r) => (r.days || []).includes(d));
+function lookSheet(s) { const run = s.runs[s.i] || []; const on = s.syms || [];
+  const tabs = (G('hg-sym') ? G('hg-sym').kids : []).filter(G);
+  const row = (k) => `<button class="arow" data-a="lbtog" data-v="${k}" aria-pressed="${on.includes(k)}" style="text-align:left;width:100%"><span class="an">${inm(k)}</span><span class="circ${on.includes(k) ? ' done' : ''}" style="--c:var(--ink);width:20px;height:20px" aria-hidden="true"></span></button>`;
+  const secs = tabs.map((t) => { const ks = G(t).kids.filter((k) => I(k) && I(k).type === 'tracker'); return ks.length ? `<div class="fld"><span class="mono">${esc(G(t).name)}</span><div class="afind" style="margin-top:0">${ks.map(row).join('')}</div></div>` : ''; }).join('');
+  return `${s.runs.length > 1 ? `<span class="mono">Stretch ${s.i + 1} of ${s.runs.length}</span>` : ''}<div class="lbhead"><span class="lbsq" aria-hidden="true">${run.map(() => '<i></i>').join('')}</span><span style="flex:1">${esc(lookName(run))}</span><span class="mono">One report · ${run.length} ${run.length === 1 ? 'day' : 'days'}</span></div>
+    <p class="note" style="font-size:14px;margin:10px 0 4px">What weighed most over ${run.length === 1 ? 'that day' : 'these days'}, from my usual symptoms. Just the worst is fine.</p>
+    ${secs || '<p class="empty">No symptoms set up yet.</p>'}
+    <div class="btns"><button class="btn dark" data-a="lbsave"${on.length ? '' : ' disabled'}>Save</button><button class="btn" data-a="lbskip">Skip</button></div>`; }
 // days whose meal plan question I haven't answered yet; the welcome-back sheet comes back until they're done (2026-11-20)
 const foodPend = () => ((M.settings || {}).foodPend || []).filter((x) => !(M.foodMark || {})[x]);
 function skipCheck() { if (S.sheet || S.edit || finOn()) return; if (skipList().length || foodPend().length) openSheet({ kind: 'skipped', title: 'Welcome back' }); else if (unfin(addDays(T0, -1)) && M.settings.finAsk !== addDays(T0, -1)) { M.settings.finAsk = addDays(T0, -1); save(); openSheet({ kind: 'finask', title: 'I didn’t finish yesterday', d: addDays(T0, -1) }); } else if (!M.settings.skipAsk || M.settings.skipAsk < addDays(T0, -1)) { M.settings.skipAsk = addDays(T0, -1); save(); } }
-const badList = () => ((G('g-bad') || {}).kids || []).filter((id) => I(id));
+const badList = (d, g) => ((G(g || badG(d)) || {}).kids || []).filter((id) => I(id)); // no day: the Bad day list
 // a two-parter I start on a bad day (from Rescheduled) joins that day's list, on Today and on the Schedule, until part two is done (the owner, 2026-11-30)
 const badTwo = (d) => d < T0 ? [] : Object.keys(M.half || {}).filter((id) => I(id) && I(id).two && halfDay(M.half[id]) <= d).concat(d === T0 ? twoDoneIds(d).filter((id) => ((M.twoDone || {})[d] || {})[id]) : []);
 // what I mark missed on a bad day falls away from its list and the Schedule, like on a normal day (the owner, 2026-12-04)
 // the morning routine on the bad day list is that day's own morning routine: the slow one on a weekend (the owner, 2026-12-05:
 // in bad day mode the weekday routine sat on Saturday's Schedule, and ticking moved nothing)
 const badMorn = (id, d) => { const b = blockIds()[0]; const it = I(id); if (!it || it.type !== 'routine' || !((G(b) || {}).kids || []).includes(id) || onDay(id, d)) return id; return morningId(d) || id; };
-const badDay = (d) => badList().map((id) => badMorn(id, d)).concat(badTwo(d)).filter((id, i, A) => A.indexOf(id) === i && !isMissed(id, d));
+const badDay = (d) => badList(d).map((id) => badMorn(id, d)).concat(badTwo(d)).filter((id, i, A) => A.indexOf(id) === i && !isMissed(id, d));
 // add things I already have to the Bad day list, picked rather than typed again (the owner, 2026-11-26). One item, shared:
 // ticking it on a bad day ticks it everywhere. Grouped by area; things that live only on the Bad day list stay out (their × removes them).
 // ---------- one picker for adding things I already have (the owner, 2026-11-26) ----------
@@ -457,13 +476,13 @@ function pickUI(s) { const q = (s.q || '').trim().toLowerCase(); const rows = s.
   return h + order.map((n) => `<div class="fld">${n ? `<span class="mono">${esc(n)}</span>` : ''}<div class="afind" style="margin-top:0">${sort(all.filter((x) => (x.area || '') === n)).map(row).join('')}</div></div>`).join(''); }
 // the row that opens it, where a list used to be
 const pickBtn = (act, label, ref = '') => `<button class="addbtn" data-a="${act}"${ref ? ` data-ref="${esc(ref)}"` : ''}><span class="plus">+</span>${esc(label)}</button>`;
-function badPickAll() { const on = new Set(badList());
+function badPickAll(gid = 'g-bad') { const on = new Set(badList(null, gid));
   return Object.keys(M.items).filter(notHob()).filter((k) => { const it = I(k); if (!it || it.arch || !['task', 'routine', 'checkin', 'slot'].includes(it.type) || it.part || it.brk) return false;
     if (it.type === 'task' && !repeatable(it) && !it.persist && everDone(k) && !on.has(k)) return false;
-    const pl = placements(k).filter((p) => p !== 'g-bad'); if (!pl.length) return false;
+    const pl = placements(k).filter((p) => p !== 'g-bad' && p !== 'g-black'); if (!pl.length) return false;
     return !pl.some((p) => G(p) && G(p).style === 'project'); }); } // hobby project tasks stay in their project, as in routines
-const badPick = () => openPick({ title: 'Add to ' + ((G('g-bad') || {}).name || 'Bad day'), rows: () => pickItems(badPickAll(), badList(), ['g-bad']),
-  pick: (k) => { const g = G('g-bad'); if (!g || !I(k)) return; change(() => { const i = g.kids.indexOf(k); if (i < 0) g.kids.push(k); else g.kids.splice(i, 1); }); } });
+const badPick = (gid = 'g-bad') => openPick({ title: 'Add to ' + ((G(gid) || {}).name || 'Bad day'), rows: () => pickItems(badPickAll(gid), badList(null, gid), [gid]),
+  pick: (k) => { const g = G(gid); if (!g || !I(k)) return; change(() => { const i = g.kids.indexOf(k); if (i < 0) g.kids.push(k); else g.kids.splice(i, 1); }); } });
 // what a bad day moves on: the day as it would be on Today (generic items give way to specific ones), without breaks or doubles (the owner, 2026-11-24)
 // things that are on the Bad day list too stay there, not under Rescheduled as well (2026-11-26)
 const badMoved = (d) => { const seen = new Set(badDay(d)); return slotDrop(dayListRaw(d, true), d).flatMap((x) => x.items.map((id) => ({ id, b: x.b }))).filter((o) => { const it = I(o.id); if (!it || it.type === 'checkin' || it.brk || seen.has(o.id)) return false; seen.add(o.id); return true; }); };
@@ -610,7 +629,7 @@ function gc() {
   const used = new Set(); Object.values(M.groups).forEach((g) => g.kids.forEach((k) => used.add(k)));
   Object.values(M.items).forEach((r) => (r.steps || []).forEach((s) => used.add(s)));
   for (const id of Object.keys(M.items)) if (!used.has(id)) delete M.items[id];
-  for (const id of Object.keys(M.groups)) if (!used.has(id) && !['g-blocks', 'g-appts', 'g-health', 'g-train', 'hg-aches', 'g-hobbies', 'g-bad'].concat(VGROUPS).includes(id)) delete M.groups[id];
+  for (const id of Object.keys(M.groups)) if (!used.has(id) && !['g-blocks', 'g-appts', 'g-health', 'g-train', 'hg-aches', 'g-hobbies', 'g-bad', 'g-black'].concat(VGROUPS).includes(id)) delete M.groups[id];
 }
 function save() { gc(); histNote(); clearTimeout(saveT); saveT = setTimeout(async () => {
   try { localStorage.setItem('daybook3', JSON.stringify(M)); localStorage.setItem('daybook3-at', '1'); } catch (e) { try { localStorage.removeItem('daybook3'); } catch (_) {} }
@@ -696,23 +715,33 @@ function render() { WKC.clear(); bkDot(); setTimeout(navTrack, 0);
 function dayStamp(d, c) { const s = M.snap[d];
   if (c === 'x') return null; if (c === 'f') return trainStar(d) ? 'train' : null;
   if (d > T0 || skipped(d) || unfin(d)) return null;
-  if (isBad(d)) { if (s && s.bdue > 0 && s.bdone >= s.bdue) return 'bad'; if (d === T0) return null; return M.badDays[d] !== 'skip' && s && s.bdone > 0 ? 'bpart' : 'bempty'; } // nothing logged (or a skipped day I made bad) = empty bad day
+  if (M.badDays && M.badDays[d] === 'skip') return 'bskip';
+  if (isBad(d)) { if (s && s.bdue > 0 && s.bdone >= s.bdue) return isBlack(d) ? 'black' : 'bad'; if (d === T0) return null; return M.badDays[d] !== 'skip' && s && s.bdone > 0 ? 'bpart' : 'bempty'; } // nothing logged (or a skipped day I made bad) = empty bad day
   if (!s || !(s.due > 0)) return null; if (s.done >= s.due) return 'plan'; return d < T0 ? 'part' : null; }
 // Stone (2026-11-23): Today and Schedule show one full-colour dot per day: large when the day's list is all done, small when not.
 // Bad days use the bad-day colour. Today's dot shows from the first open.
-function dayDot(d) { const s = M.snap[d]; if (d > T0) return ''; const bad = isBad(d), due = s ? (bad ? s.bdue : s.due) || 0 : 0, done = s ? (bad ? s.bdone : s.done) || 0 : 0;
-  if (!due && !bad && d !== T0) return ''; return dayDotHtml(bad ? 'bad' : 'plan', due > 0 && done >= due); }
+// 2026-12-14 (the owner): a finished day gets a star in the top right, in its kind's colour (normal, bad, black lived through);
+// an unfinished day shows nothing, and a skipped black day is a solid black square (the cell itself)
+function dayDot(d) { const s = M.snap[d]; if (d > T0 || (M.badDays || {})[d] === 'skip') return ''; const bad = isBad(d), due = s ? (bad ? s.bdue : s.due) || 0 : 0, done = s ? (bad ? s.bdone : s.done) || 0 : 0;
+  return due > 0 && done >= due ? dayStarHtml(isBlack(d) ? 'black' : bad ? 'bad' : 'plan') : ''; }
+// plans (and study deadlines) as short names under the date, in their colour, two at most, then +n (the owner, 2026-12-14, option B)
+function calNames(k, d) { if (d < T0) return ''; const L = [];
+  if (calOn(k, 'appts')) apptsOn(d).forEach((id) => L.push([I(id).name || '', (G(catOf(id)) || {}).color || 'var(--quiet)']));
+  if (calOn(k, 'dl') && typeof deadlinesOn === 'function') deadlinesOn(d).forEach((x) => L.push([x.name || 'Deadline', x.color]));
+  if (!L.length) return ''; const more = L.length - 2;
+  return `<span class="pnames${more > 0 ? ' more' : ''}" aria-hidden="true">${L.slice(0, 2).map(([n, c]) => `<b style="--c:${c}">${esc(n)}</b>`).join('')}${more > 0 ? `<i>+${more}</i>` : ''}</span>`; }
 // Training: a dot on days with training planned, large once all of it is done.
 function trainDot(d) { if (d > T0) return ''; const ks = trainCats().flatMap(kidsOf).filter((k) => onDay(k, d)); return ks.length ? dayDotHtml('train', ks.every((k) => isDone(k, d))) : ''; }
-const STAMP_SAY = { plan: ', all done', part: ', some left', bad: ', bad day, all done', bpart: ', bad day, some left', bempty: ', bad day', train: ', all done' };
+const STAMP_SAY = { plan: ', all done', part: ', some left', bad: ', bad day, all done', bpart: ', bad day, some left', bempty: ', bad day', black: ', black day, all done', bskip: ', black day, skipped', train: ', all done' };
 function dayCell(d, inMonth = true, c = 't') {
   const selD = c === 's' ? (S.sview === 'day' ? S.sday : null) : c === 'f' ? (S.fday || T0) : c === 'x' ? (S.xday || T0) : S.day;
   const ck = c === 's' ? 'sched' : c === 'f' ? 'train' : 'plan'; // what shows is set in edit mode › Calendars
   const aw = c === 'x' ? tripsOn(d)[0] || null : awayOf(ck, d); // the Expeditions calendar always shows its trips (2026-11-06)
   const sk = (c === 't' || c === 's') && !aw && (skipped(d) || unfin(d)); // a day I never opened the app (2026-11-20)
   const st = aw ? null : dayStamp(d, c);
-  return `<button class="day fday ${d === selD ? 'sel' : ''} ${d === T0 ? 'today' : ''} ${inMonth ? '' : 'out'}${sk ? ' skip' : ''}${awayCls(aw, d)}" data-a="pickday" data-c="${c}" data-v="${d}" aria-label="${fmtDate(d)}${aw ? ', away: ' + esc(aw.name) : st ? STAMP_SAY[st] : sk ? (unfin(d) ? ', not finished, skipped' : ', skipped') : ''}">
-    ${aw || c === 'x' ? '' : calLines(ck, d)}<span class="dh"><span class="n">${parse(d).getDate()}</span>${aw || c === 'x' ? '' : calDotsHtml(ck, d)}</span>${c === 't' || c === 's' ? (aw || sk ? '' : dayDot(d)) : c === 'f' && !aw ? trainDot(d) : ''}</button>`;
+  const pc = c === 't' || c === 's'; const bsk = pc && !aw && st === 'bskip';
+  return `<button class="day fday ${d === selD ? 'sel' : ''} ${d === T0 ? 'today' : ''} ${inMonth ? '' : 'out'}${sk ? ' skip' : ''}${pc ? ' pc' : ''}${bsk ? ' bsk' : ''}${awayCls(aw, d)}" data-a="pickday" data-c="${c}" data-v="${d}" aria-label="${fmtDate(d)}${aw ? ', away: ' + esc(aw.name) : st ? STAMP_SAY[st] : sk ? (unfin(d) ? ', not finished, skipped' : ', skipped') : ''}">
+    ${aw || c === 'x' ? '' : calLines(ck, d)}<span class="dh"><span class="n">${parse(d).getDate()}</span>${aw || c === 'x' ? '' : calDotsHtml(ck, d)}</span>${pc && !aw ? calNames(ck, d) : ''}${pc ? (aw || sk ? '' : dayDot(d)) : c === 'f' && !aw ? trainDot(d) : ''}</button>`;
 }
 function renderCal(c = 't') {
   let weeks; const mon = c === 's' ? S.smonth : c === 'f' || c === 'x' ? S[c + 'month'] : S.month, monthOf = c === 's' ? S.smonthOf : c === 'f' || c === 'x' ? (S[c + 'monthOf'] || T0.slice(0, 7)) : S.monthOf, anchor = c === 's' ? S.sday : c === 'f' || c === 'x' ? (S[c + 'day'] || T0) : S.day;
@@ -736,7 +765,7 @@ let TK = null; // the block instance being drawn
 // optional on every day, or only on the weekdays I pick (the owner, 2026-11-25: Movement optional on some days)
 // optional only on days with a workout that stands in for the Workout generic (the owner, 2026-11-26)
 // a bad day counts only the workouts really on it (its Bad day list or ticked), not the ones it moved on (the owner, 2026-11-26)
-const woDay = (d) => { const bl = isBad(d) ? new Set(badList()) : null; return [...woIds()].some((k) => isDone(k, d) || (bl ? bl.has(k) : onDay(k, d))); };
+const woDay = (d) => { const bl = isBad(d) ? new Set(badList(d)) : null; return [...woIds()].some((k) => isDone(k, d) || (bl ? bl.has(k) : onDay(k, d))); };
 const optOn = (id, d) => { const it = I(id); if (!it || !it.optional) return false; if (it.optWo) return woDay(d); const o = it.optDays; return !o || !o.length || o.includes(wd(d)); };
 const optText = (it) => !it.optional ? '' : it.optWo ? 'Optional on workout days' : it.optDays && it.optDays.length ? 'Optional ' + it.optDays.slice().sort().map((k) => WD[k]).join(', ') : 'Optional';
 const optDaysUI = (D) => !D.optional ? '' : `<div class="fld"><span class="mono">Optional on</span><div class="chips"><button class="chip" data-a="doptday" data-v="all" aria-pressed="${!D.optWo && !(D.optDays && D.optDays.length)}">Every day</button><button class="chip" data-a="doptday" data-v="wo" aria-pressed="${!!D.optWo}">Workout days</button>${WD.map((n, k) => `<button class="chip" data-a="doptday" data-v="${k}" aria-pressed="${!!(D.optDays && D.optDays.includes(k))}">${n}</button>`).join('')}</div></div>`;
@@ -833,6 +862,8 @@ function pastDay(d) {
   // tags in one sentence, split by dots (2026-11-08)
   if (yes.length) hl.push(`<div class="pdl"><span class="pdot" style="background:${colorOf(yes[0])}"></span><span class="pdn pdwrap">${yes.map((id) => inm(id)).join(' · ')}</span></div>`);
   sec('Health', hl);
+  // a skipped black day's looking-back report: what weighed most over that stretch, no levels (the owner, 2026-12-11)
+  lookOf(d).forEach((r) => sec('Looking back · ' + lookName(r.days), r.syms.filter((k) => I(k)).map((k) => ln(tnm(k), '', '', '', colorOf(k)))));
   const fd = dayMeals(d); if (fd) sec('Food diary', [`<div class="pdfood">${fd}</div>`]);
   sec('Life', (M.events || []).filter((e) => e.day === d).map((e) => ln(e.text, '', '', '', '#9A9387')).concat((M.conds || []).filter((c) => c.start === d || c.end === d).map((c) => ln(c.name, c.start === d ? 'Condition started' : 'Condition ended', '', '', condCol()))));
   const KIND = { task: 'Task', routine: 'Routine', appt: 'Plan', tracker: 'Tracker' };
@@ -864,23 +895,23 @@ const uiIc = (key, def) => ((M.settings || {}).uiIcons || {})[key] || def;
 function halfDrop(DL) { return DL; } // a started two-part chore no longer stands in for the day's chore (2026-11-14: unfinished doesn't count)
 function snapDay(d, DL) { DL = DL || slotDrop(dayList(d), d); const opt = (id) => optOn(id, d); let due = missedOn(d).filter((id) => !opt(id)).length, done = 0; const seenK = {}; DL.forEach((x) => x.items.concat(x.appts || []).forEach((id) => { if (I(id) && I(id).brk) { if (isDone(id, d)) { due++; done++; } return; } /* a break is optional: it only counts once ticked */ const kk = isMulti(id) && !(x.appts || []).includes(id) ? (seenK[id] = (seenK[id] ?? -1) + 1) : null; const dn = I(id) && I(id).type === 'routine' ? isDone(id, d) && rComplete(id, d) : instDone(id, d, kk); if (opt(id) && !dn) return; due++; if (dn) done++; })); /* an optional item only counts once it's done */ M.snap[d] = { due, done };
   // a bad day is finished when its own list and the day's appointments are done (2026-11-10: an empty Bad day list never finished)
-  if (isBad(d)) { const bl = badDay(d).concat(missedOn(d).filter((id) => badList().includes(id)), DL.flatMap((x) => x.appts || [])).filter((id, i, A) => A.indexOf(id) === i); Object.assign(M.snap[d], { bad: 1, bdue: bl.length, bdone: bl.filter((id) => isDone(id, d)).length }); }
+  if (isBad(d)) { const bl = badDay(d).concat(missedOn(d).filter((id) => badList(d).includes(id)), DL.flatMap((x) => x.appts || [])).filter((id, i, A) => A.indexOf(id) === i); Object.assign(M.snap[d], { bad: 1, bdue: bl.length, bdone: bl.filter((id) => isDone(id, d)).length }); }
   return M.snap[d]; }
 function renderToday() {
   const d = S.edit ? T0 : S.day; const live = d === T0;
   const DL = lateTwo(slotDrop(choreSwap(dayList(d), d), d), d); // real work takes its generic item's place in the same block as on the Schedule (the owner, 2026-11-25: Today had a workout in the evening, Schedule in the day)
   if (live) { snapDay(T0, DL);
     // the day just got completed by a tick: confetti from that row, and the day's mark flies up to the calendar (2026-11-09)
-    { const s0 = M.snap[T0]; const comp = s0.bad ? s0.bdue > 0 && s0.bdone >= s0.bdue : s0.due > 0 && s0.done >= s0.due; if (comp && S.dayComp === false && lastTick && Date.now() - lastTick.t < 2000) requestAnimationFrame(() => celebrate(s0.bad ? 'bad' : 'plan')); S.dayComp = comp; } }
+    { const s0 = M.snap[T0]; const comp = s0.bad ? s0.bdue > 0 && s0.bdone >= s0.bdue : s0.due > 0 && s0.done >= s0.due; if (comp && S.dayComp === false && lastTick && Date.now() - lastTick.t < 2000) requestAnimationFrame(() => celebrate(s0.bad ? (isBlack(T0) ? 'black' : 'bad') : 'plan')); S.dayComp = comp; } }
   const bad = isBad(d) && d >= T0;
-  const badCard = () => { const g = G('g-bad'); if (!g) return ''; const bl = S.edit ? badList() : badDay(d); let BK = null;
+  const badCard = (gid = badG(d)) => { const g = G(gid); if (!g) return ''; const bl = S.edit ? badList(null, gid) : badDay(d); let BK = null;
     // outside edit mode the list runs in the Schedule's order for that day (the owner, 2026-11-26)
     if (!S.edit) { const PD = placeDay(d), at = {}; PD.forEach((o, i) => { if (at[o.id] == null) at[o.id] = [o.a, i]; }); const ix = (id) => at[id] || [1e9, 1e9]; bl.sort((p, q) => ix(p)[0] - ix(q)[0] || ix(p)[1] - ix(q)[1]);
       /* the day's usual breaks sit between them, as on a normal day (the owner, 2026-11-26) */ const bk = Object.keys(at).filter((id) => I(id) && I(id).brk && !bl.includes(id)); BK = bk.concat(bl).sort((p, q) => ix(p)[0] - ix(q)[0] || ix(p)[1] - ix(q)[1]); }
     const shownB = live && !S.edit ? (BK || bl).filter((id) => !isDone(id, d)) : (BK || bl);
-    if (!S.edit && !shownB.some((id) => !I(id).brk)) return bl.length ? '' : `<p class="empty">Nothing on my bad day list yet.</p>`;
-    return `<section class="card badcard" data-ref="g-bad"><div class="bhead">${S.edit ? `<span class="circ" style="--c:${g.color};width:14px;height:14px;background:${g.color}" data-col="g-bad" role="button" aria-label="Change colour"></span><span class="nm mono" style="font-size:11px;flex:1">${nm('g-bad', g.name)}</span>` : `<span class="nm mono" style="flex:1">${esc(g.name)}</span>`}<span class="cnt">${bl.filter((id) => !isDone(id, d)).length} left</span></div>
-      <div class="list" data-list="g-bad">${shownB.map((id) => itemRow(id, 'g-bad', d)).join('')}${S.edit ? `<button class="addrow" data-a="addtask" data-in="g-bad"><span class="plus">+</span>Add to ${esc(g.name)}</button><button class="addrow" data-a="badpick"><span class="plus">+</span>Add one of my items</button>` : ''}</div></section>`; };
+    if (!S.edit && !shownB.some((id) => !I(id).brk)) return bl.length ? '' : `<p class="empty">Nothing on my ${esc(g.name.toLowerCase())} list yet.</p>`;
+    return `<section class="card badcard" data-ref="${gid}"><div class="bhead">${S.edit ? `<span class="circ" style="--c:${g.color};width:14px;height:14px;background:${g.color}" data-col="${gid}" role="button" aria-label="Change colour"></span><span class="nm mono" style="font-size:11px;flex:1">${nm(gid, g.name)}</span>` : `<span class="nm mono" style="flex:1">${esc(g.name)}</span>`}<span class="cnt">${bl.filter((id) => !isDone(id, d)).length} left</span></div>
+      <div class="list" data-list="${gid}">${shownB.map((id) => itemRow(id, gid, d)).join('')}${S.edit ? `<button class="addrow" data-a="addtask" data-in="${gid}"><span class="plus">+</span>Add to ${esc(g.name)}</button><button class="addrow" data-a="badpick" data-ref="${gid}"><span class="plus">+</span>Add one of my items</button>` : ''}</div></section>`; };
   let h = renderCal() + calEdit(); // the calendar stays in edit mode so calendar changes show live (2026-11-06)
   if (d > T0) h += `<div class="mono" style="margin:8px 2px">Coming up on ${fmtDate(d)}</div>`; // past days: the calendar shows the date (2026-11-08)
   if (d < T0 && !S.edit) return h + (unfin(d) && !finOn() ? `<div class="finrow"><span class="mono">Not finished · skipped</span><button data-a="finstart" data-v="${d}">Finish this day</button></div>` : '') + pastDay(d);
@@ -904,7 +935,7 @@ function renderToday() {
   }).join('');
   if (bad && !S.edit) h += `<div style="margin-top:6px">${badCard()}</div>`;
   h += `<div class="stack" ${d < T0 ? '' : 'data-list="g-blocks"'} style="margin-top:${S.edit ? 0 : 6}px">${blocksH || (bad && !S.edit ? '' : `<p class="empty">${live ? 'Nothing left for today.' : d < T0 ? 'Nothing was ticked that day.' : 'Nothing planned that day yet.'}</p>`)}</div>`;
-  if (S.edit) h += `<div style="margin-top:10px">${badCard()}</div>`;
+  if (S.edit) h += `<div style="margin-top:10px">${badCard('g-bad')}</div><div style="margin-top:10px">${badCard('g-black')}</div>`;
   // what was scheduled before I made it a bad day, in case I feel like doing more
   if (bad && !S.edit) { const mv = badMoved(d).filter((o) => !isDone(o.id, d)); /* done anyway on a bad day: it goes to Done today, not a ticked row here (the owner, 2026-11-26) */ if (mv.length) h += `<div class="donebox"><button class="donebtn" data-a="showmoved">${fold(S.showMoved)} Rescheduled · ${mv.length}</button>
       ${S.showMoved ? `<div class="list">${mv.map((o) => itemRow(o.id, o.b, d)).join('')}</div>` : ''}</div>`; }
@@ -1036,7 +1067,7 @@ function placeDay(d, nat) {
   if (isBad(d)) { const mv = (M.dayMove || {})[d] || {}, dT = (M.dayTime || {})[d] || {}; const BI = blockIds();
     dayListRaw(d).forEach((r) => { const x = DL.find((z) => z.b === r.b); if (x) r.items.forEach((id) => { if (I(id) && I(id).brk && !x.items.includes(id)) x.items.push(id); }); }); // the usual breaks stay (the owner, 2026-11-26)
     const on = new Set(DL.flatMap((x) => x.items));
-    badList().map((id) => badMorn(id, d)).forEach((id) => { const it = I(id); if (!it || it.type === 'appt' || on.has(id) || isMissed(id, d)) return; on.add(id); // a two-parter started that day shows only its part two here (the owner, 2026-11-30)
+    badList(d).map((id) => badMorn(id, d)).forEach((id) => { const it = I(id); if (!it || it.type === 'appt' || on.has(id) || isMissed(id, d)) return; on.add(id); // a two-parter started that day shows only its part two here (the owner, 2026-11-30)
       const b = mv[id] && G(mv[id]) ? mv[id] : dT[id] ? blockAtTime(dT[id]) : BI.find((k) => (G(k).kids || []).includes(id)) || (it.time ? blockAtTime(it.time) : BI[0]);
       const x = DL.find((z) => z.b === b); if (x) x.items.push(id); }); }
   // what each item sits right behind: Always after, blocked behind in edit mode, or the stand-ins for one generic item in a row (2026-11-25)
@@ -1276,6 +1307,7 @@ function askDelete(act, a, ref, v) {
     case 'hevrm': { const e = M.events.find((x) => x.id === ref); return { q: 'Delete the life event ' + nm(e && e.text) + '?', yes: 'Delete' }; }
     case 'xrm': { const x = mealPlan().extras.find((e) => e.id === v); return { q: 'Delete the extra ' + nm(x && x.name) + '?', yes: 'Delete' }; }
     case 'photodel': return { q: 'Delete this meal?', yes: 'Delete meal' };
+    case 'usualrm': { const u = ((M.settings || {}).usuals || []).find((x) => x.id === v); return { q: 'Remove ' + nm(u && u.name) + ' from my usuals?', yes: 'Remove' }; }
     case 'mealphrm': return { q: 'Delete this photo?', yes: 'Delete' };
     case 'jimgrm': return { q: 'Delete this picture?', yes: 'Delete' };
     case 'ndelete': return { q: 'Delete this note?', yes: 'Delete' };
@@ -1425,9 +1457,11 @@ function sheetBody() {
     const cell = (x, on, h) => on ? `<td class="away">${h}</td>` : `<td class="${x > T0 ? 'off' : ''}"></td>`;
     return weeks.map((w) => { const days = [0, 1, 2, 3, 4, 5, 6].map((i) => addDays(w, i));
       return `<table class="wbt"><tr><th class="lab">Week<br>${isoWeek(w)}</th>${days.map((x) => `<th class="${x > T0 ? 'off' : B.includes(x) || D.includes(x) ? 'away' : ''}"><small>${WD[wd(x)]}</small>${x === T0 ? `<u>${parse(x).getDate()}</u>` : parse(x).getDate()}</th>`).join('')}</tr>
-        ${B.length ? `<tr><td class="lab">Bad day</td>${days.map((x) => cell(x, B.includes(x), `<button class="bd" data-a="skippick" data-v="${x}" aria-pressed="${P.includes(x)}" aria-label="${esc(fmtDate(x))} was a bad day"></button>`)).join('')}</tr>` : ''}
+        ${B.length ? `<tr><td class="lab">Black day</td>${days.map((x) => cell(x, B.includes(x), `<button class="bd" data-a="skippick" data-v="${x}" aria-pressed="${P.includes(x)}" aria-label="${esc(fmtDate(x))} was a black day"></button>`)).join('')}</tr>` : ''}
         <tr><td class="lab">Meal plan</td>${days.map((x) => cell(x, D.includes(x), `<button class="ml" data-a="skipfood" data-ref="${x}" aria-label="Meal plan on ${esc(fmtDate(x))}${F[x] ? ': ' + ML_SAY[F[x]] : ''}">${ML[F[x]] || ''}</button>`)).join('')}</tr></table>`; }).join('') +
-      '<div class="btns"><button class="btn dark" data-a="skipbad">Done</button></div>'; }
+      (B.length ? `<p class="note" style="margin:0 0 10px">A day I couldn’t show up for is a black day: tap it. Leave it if I was just away.</p>` : '') +
+      (P.length ? '<div class="btns" style="flex-direction:column"><button class="btn dark" data-a="skipbad" data-v="next">Next: what made it hard</button><button class="btn" data-a="skipbad">Done, no details</button></div>' : '<div class="btns"><button class="btn dark" data-a="skipbad">Done</button></div>'); }
+  if (s.kind === 'lookback') return lookSheet(s);
   if (s.kind === 'much') return `<p class="note" style="font-size:14px">Too much “${esc((I(s.ref) || G(s.ref) || {}).name || '')}”. What kind?</p><div class="btns"><button class="btn dark" data-a="much" data-v="hyper">Hyperfixation</button><button class="btn dark" data-a="much" data-v="inert">Inertia</button><button class="btn" data-a="much" data-v="">Skip</button></div>`;
   if (s.kind === 'checkin') return checkinSheet(s);
   if (s.kind === 'feel') return feelSheet();
@@ -1436,6 +1470,8 @@ function sheetBody() {
   if (s.kind === 'photo') return photoSheet(s);
   if (s.kind === 'diary') return diarySheet();
   if (s.kind === 'mealweek') return mealWeekSheet();
+  if (s.kind === 'addmeal') return addMealSheet(s);
+  if (s.kind === 'mealnew2') return newMealSheet(s);
   if (s.kind === 'newopt') return `<input class="inp" id="newopt" placeholder="Like energy drink or late snack" data-autofocus><div class="btns"><button class="btn dark" data-a="hoptsave">Add and tick for today</button></div>`;
   if (s.kind === 'peek') { const it = I(s.ref); if (!it) return ''; const isA = it.type === 'appt'; const d = s.d || T0; const done = isDone(s.ref, d);
     const lines = [];
@@ -1721,6 +1757,7 @@ document.addEventListener('click', (e) => {
   if (!a.dataset.ok) { const q = askDelete(act, a, ref, v); if (q) { S.ask = Object.assign(q, { data: Object.assign({}, a.dataset) }); const hadM = S.bMenu || S.jMenu || S.wMenu; S.bMenu = false; S.jMenu = false; S.wMenu = false; if (hadM) render(); else renderLayer(); return; } }
   if (['dnewtag', 'ptagadd', 'ctagnew', 'nnewtag', 'jnewtag', 'hevadd', 'hcondadd'].includes(act)) S.openAdd = null; // the box closes again once used
   if (colorAction(act, a, v)) return;
+  if (mealAction(act, a, ref, v)) return;
   if (healthAction(act, a, ref, v)) return;
   if (verdictAction(act, a, ref, v)) return;
   if (shopAction(act, a, ref, v)) return;
@@ -1757,7 +1794,8 @@ document.addEventListener('click', (e) => {
     case 'histredo': histStep(false); break;
     case 'undo': { const u = S.toast && S.toast.undo; S.toast = null; clearTimeout(S.tt); if (u) u(); renderLayer(); break; }
     case 'showmoved': S.showMoved = !S.showMoved; render(); break;
-    case 'badmode': { S.menu = false; const on = !isBad(T0); change(() => { M.badDays = M.badDays || {}; if (on) M.badDays[T0] = true; else delete M.badDays[T0]; }, on ? 'Bad day · the rest moves to the next normal day' : 'Normal day again'); S.day = T0; break; }
+    case 'badmode': { S.menu = false; const on = !(isBad(T0) && !isBlack(T0)); change(() => { M.badDays = M.badDays || {}; if (on) M.badDays[T0] = true; else delete M.badDays[T0]; }, on ? 'Bad day · the rest moves to the next normal day' : 'Normal day again'); S.day = T0; break; }
+    case 'blackmode': { S.menu = false; const on = !isBlack(T0); change(() => { M.badDays = M.badDays || {}; if (on) M.badDays[T0] = 'black'; else delete M.badDays[T0]; }, on ? 'Black day · just the basics' : 'Normal day again'); S.day = T0; break; }
     case 'askblank': openSheet({ kind: 'confirm', title: 'Start empty?', msg: 'This removes the example items and ticks. Day blocks, categories and the two check-ins stay.', yes: 'doblank', yesLabel: 'Start empty' }); break;
     case 'askseed': openSheet({ kind: 'confirm', title: 'Put back the examples?', msg: 'This replaces everything with the example items again.', yes: 'doseed', yesLabel: 'Put them back' }); break;
     case 'askclearold': S.menu = false; openSheet({ kind: 'confirm', title: 'Clear old logs?', msg: 'This deletes everything I logged before today: ticks, check-ins, feelings, study time, meal photos, life events, bad days and skipped days. My items, notes, journal, words, boards, lists, plans and settings stay. Saving a backup first keeps a copy.', yes: 'doclearold', yesLabel: 'Clear old logs' }); break;
@@ -1800,7 +1838,12 @@ document.addEventListener('click', (e) => {
     case 'finstart': finStart(v); break;
     case 'finend': finEnd(); break;
     case 'finleave': S.sheet = null; render(); renderLayer(); break;
-    case 'skipbad': { const P = (S.sheet && S.sheet.pick) || []; const F = (S.sheet && S.sheet.food) || {}; const Dq = [...new Set(foodPend().concat(skipList()))]; S.sheet = null; change(() => { M.settings.foodPend = Dq.filter((x) => !F[x]); M.badDays = M.badDays || {}; P.forEach((x) => { M.badDays[x] = 'skip'; }); M.foodMark = M.foodMark || {}; Object.keys(F).forEach((x) => { M.foodMark[x] = F[x]; }); M.settings.skipAsk = addDays(T0, -1); P.forEach((x) => snapDay(x)); }, P.length ? (P.length === 1 ? 'Made it a bad day' : 'Made them bad days') : null); break; }
+    case 'skipbad': { const P = (S.sheet && S.sheet.pick) || []; const F = (S.sheet && S.sheet.food) || {}; const Dq = [...new Set(foodPend().concat(skipList()))]; S.sheet = null; change(() => { M.settings.foodPend = Dq.filter((x) => !F[x]); M.badDays = M.badDays || {}; P.forEach((x) => { M.badDays[x] = 'skip'; }); M.foodMark = M.foodMark || {}; Object.keys(F).forEach((x) => { M.foodMark[x] = F[x]; }); M.settings.skipAsk = addDays(T0, -1); P.forEach((x) => snapDay(x)); }, P.length ? (P.length === 1 ? 'Made it a black day' : 'Made them black days') : null);
+      if (v === 'next' && P.length) openSheet({ kind: 'lookback', title: 'What made it hard?', runs: lookRuns(P), i: 0, syms: [] }); break; }
+    case 'lbtog': { const L = S.sheet.syms = S.sheet.syms || []; const i = L.indexOf(v); if (i >= 0) L.splice(i, 1); else L.push(v); renderLayer(); return true; }
+    case 'lbsave': case 'lbskip': { const s = S.sheet; const run = s.runs[s.i];
+      if (act === 'lbsave' && run && s.syms.length) change(() => { (M.lookBack = M.lookBack || []).push({ id: uid('lb'), from: run[0], to: run[run.length - 1], days: run.slice(), syms: s.syms.slice(), at: T0 }); }, 'Saved for ' + lookName(run));
+      if (s.i + 1 < s.runs.length) { s.i++; s.syms = []; renderLayer(); return true; } closeSheet(); render(); return true; }
     case 'step': { const it = I(ref); const k = sKey(v, ref); const was = val(T0, k); change(() => { if (was) delete L(T0)[k]; else { L(T0)[k] = 'done'; if (M.missed && M.missed[T0]) delete M.missed[T0][k]; }
       if (k !== ref) { if (Object.keys(L(T0)).some((x) => x.startsWith(ref + '@') && L(T0)[x])) L(T0)[ref] = 'done'; else delete L(T0)[ref]; } }, was ? 'Unticked ' + it.name : null); break; }
     case 'checkin': openSheet({ kind: 'checkin', ref, title: I(ref).name }); break;
@@ -1811,7 +1854,7 @@ document.addEventListener('click', (e) => {
     case 'rm': { const list = a.dataset.in; if (I(ref) && placements(ref).length > 1 && !list.startsWith('s:')) { openSheet({ kind: 'remove', ref, list, title: 'Remove' }); break; }
       if (list === 'g-blocks' && blockIds().length <= 1) { flash('Keep at least one day block'); break; }
       removeRef(ref, list, false); break; }
-    case 'badpick': badPick(); break;
+    case 'badpick': badPick(ref === 'g-black' ? 'g-black' : 'g-bad'); break;
     case 'partpick': partPickOpen(); break;
     case 'xcondpick': { xcapture(); const x = mealPlan().extras.find((y) => y.id === ref); if (!x) break;
       openPick({ title: 'Switches ' + x.name + ' on', order: 'given', rows: () => xcondRows(x), pick: (k) => change(() => xcondTog(x, k)) }); break; }
@@ -1913,15 +1956,15 @@ function celebrate(kind) { const ph = $('#phone'); if (!ph || !lastTick) return;
   // the mark: from the row up to today's cell, where it settles in
   const main = $('#main'); if (main && main.scrollTop > 0) main.scrollTo({ top: 0, behavior: calm ? 'auto' : 'smooth' });
   // the flight follows the cell while the page scrolls up, and grows to the cell mark's own size, so it lands exactly on it (2026-11-09)
-  const f = document.createElement('div'); f.className = 'cfmark'; f.style.cssText = `left:0;top:0;opacity:0;border-radius:50%;background:${dotCol(kind === 'bad' ? 'bad' : 'plan')}`; fx.appendChild(f);
+  const f = document.createElement('div'); f.className = 'cfmark'; f.style.cssText = `left:0;top:0;opacity:0;background:none;color:${dotCol(['bad', 'black'].includes(kind) ? kind : 'plan')}`; f.innerHTML = STAR_SVG(48); fx.appendChild(f);
   const t0 = performance.now(), dur = calm ? 1 : 1300; const ease = (t) => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
   const step = (now) => { const mk = document.querySelector(`#main .day[data-v="${T0}"] .dd`); const t = Math.min(1, (now - t0) / dur);
     if (!mk) { f.remove(); return; } mk.style.opacity = '0'; const C = mk.getBoundingClientRect(); const tx = C.left + C.width / 2 - P.left, ty = C.top + C.height / 2 - P.top;
     // pop up at the row (first 20%), then arc to the cell
     const pop = Math.min(1, t / 0.2), e = ease(Math.max(0, (t - 0.2) / 0.8)); const x = ox + (tx - ox) * e, y = oy + (ty - oy) * e - Math.sin(e * Math.PI) * 60;
-    const big = 1.5, end = C.width / 48; const sc = t < 0.2 ? 0.3 + (big - 0.3) * pop : big + (end - big) * e;
+    const big = 1.5, end = C.width / 48; /* the star lands at its own size */ const sc = t < 0.2 ? 0.3 + (big - 0.3) * pop : big + (end - big) * e;
     f.style.opacity = String(Math.min(1, pop * 1.5)); f.style.transform = `translate(${x - 24}px,${y - 24}px) scale(${sc}) rotate(${(1 - e) * -25}deg)`;
-    if (t < 1) requestAnimationFrame(step); else { f.remove(); mk.style.opacity = ''; if (!calm) mk.animate([{ transform: 'translate(-50%,-50%) scale(1.25)' }, { transform: 'translate(-50%,-50%) scale(1)' }], { duration: 260, easing: 'ease-out' }); /* keeps its own centring */ } };
+    if (t < 1) requestAnimationFrame(step); else { f.remove(); mk.style.opacity = ''; if (!calm) mk.animate([{ transform: 'scale(1.25)' }, { transform: 'scale(1)' }], { duration: 260, easing: 'ease-out' }); /* the star sits in its corner, no centring to keep */ } };
   requestAnimationFrame(step); }
 function tickMulti(id, k) { const n = multiN(id); const c0 = mcount(id, T0), on = !(k < c0); let c = on ? c0 + 1 : c0 - 1; c = Math.max(0, Math.min(n, c));
   change(() => { const mm = M.multi = M.multi || {}; const md = mm[T0] = mm[T0] || {}; if (c >= n) { L(T0)[id] = 'done'; delete md[id]; } else { delete L(T0)[id]; if (c) md[id] = c; else delete md[id]; } if (!Object.keys(md).length) delete mm[T0]; }, (on ? 'Ticked ' : 'Unticked ') + I(id).name); }
@@ -2335,6 +2378,7 @@ function migrate(m) {
   m.events = m.events || []; m.conds = m.conds || []; m.photos = m.photos || {}; m.feel = m.feel || {}; m.settings = m.settings || {};
   // the Bad day list (2026-11-08); Health has no Insight tab any more (2026-11-08: it opens from the menu as Data)
   if (!m.groups['g-bad']) m.groups['g-bad'] = { name: 'Bad day', style: 'list', holds: 'task', kids: [], color: '#8C9EBF', icon: 'cloud' };
+  if (!m.groups['g-black']) m.groups['g-black'] = { name: 'Black day', style: 'list', holds: 'task', kids: [], color: '#4B3F55', icon: 'moon' }; // starts empty: I set it up in edit mode
   m.badDays = m.badDays || {};
   if (m.areas && m.areas.health && m.areas.health.pages) m.areas.health.pages = m.areas.health.pages.filter((p) => p !== 'insight');
   // sample feelings for the past two weeks, example data only (2026-11-08: to see the past-day feelings block)
@@ -2560,7 +2604,7 @@ function trackerRow(id, list, d, c) {
 function trackerList(gid, d, c, ids) {
   const g = G(gid); const all = g.kids.filter((k) => I(k)); const lead = all[0]; const open = S.edit || (lead && hval(d, lead) != null);
   const kids = ids || all.filter((k) => k === lead || !I(k).after || open);
-  const plus = g.special === 'food' && !S.edit ? `<button class="hchip addtag" data-a="hnewopt" data-ref="${gid}">+ Tag</button>` : '';
+  const plus = ''; // no + Tag on Nutrition any more (the owner, 2026-12-09: meal tags unused)
   return `<div class="hlist" data-list="${gid}">${trackRows(kids, d, c, (k) => trackerRow(k, gid, d, c), plus)}${S.edit ? `<button class="addrow" data-a="addtracker" data-in="${gid}"><span class="plus">+</span>Add to ${esc(g.name)}</button>` : ''}</div>`;
 }
 
@@ -2659,9 +2703,8 @@ function mealTile(p, d) {
   const lab = [sub, p.text].filter(Boolean).join(' · ');
   return `<button class="photo${mealSrc(p) ? '' : ' txt'}" data-a="${mealSrc(p) ? 'mealview' : 'meal'}" data-ref="${p.id}" data-v="${d}" aria-label="Meal${lab ? ': ' + esc(lab) : ''}">${mealSrc(p) ? `<img src="${esc(mealSrc(p))}" alt="">${p.text ? `<span>${esc(p.text)}</span>` : ''}` : `<em>${esc(p.text || kw)}</em><span>${esc(sub)}</span>`}</button>`;
 }
-function photosUI(d) {
-  const ph = mealsOn(d);
-  return `<div class="hlist" style="margin-bottom:14px"><div class="thead"><span class="tname">Food diary</span><label class="hic" aria-label="Add a meal with a photo" title="Photo">${icon('camera', 20)}<input type="file" accept="image/*" multiple id="photoin" hidden></label><button class="hic" data-a="mealnew" aria-label="Write a meal" title="Write it">${icon('pencil', 20)}</button></div>${ph.length ? `<div class="photos">${ph.map((p) => mealTile(p, d)).join('')}</div>` : ''}</div>`;
+function photosUI(d) { // the Food diary row on Health: today's entries as tiny pictures, opens the diary (2026-12-11)
+  const ph = mealsOn(d); return `<button class="fdrow" data-a="diary"><span class="tname">Food diary</span><span class="fdthumbs">${ph.slice(-4).map((p) => mealThumb(p, 26)).join('')}</span><span class="chev" aria-hidden="true">${icon('chevron-right', 16)}</span></button>`;
 }
 // the other Nutrition answers for a day (tags, and any scale you add to Nutrition), as words
 const foodGroup = () => Object.keys(M.groups).find((k) => M.groups[k].special === 'food' && M.groups[k].style === 'hgroup');
@@ -2674,7 +2717,7 @@ function foodAnswers(d) {
 // (a weekend snack day). Extras like a low blood sugar episode or a proper hike are switched on for a day and allow more.
 // A day earns a star when it reaches its meals and stays within what it allows.
 // the owner's words (2026-11-02): fruit and veg between meals = a BITE (Norwegian mellommåltid); a pastry or cake = a snack, on snack day.
-const KINDS3 = [['meal', 'Meal', 'Meals'], ['snack', 'Bite', 'Bites'], ['treat', 'Snack', 'Snacks']];
+const KINDS3 = [['meal', 'Normal', 'Normal'], ['snack', 'Light', 'Light'], ['treat', 'Snack', 'Snacks']]; // Meals and Bites became Normal and Light (the owner, 2026-12-11)
 // no lattes in the meal plan after all (2026-11-13): the lattes logged as meals while it was there stop counting
 const PLANK = KINDS3;
 function isLatte(p) { return (p.tags || []).some((t) => String(t).toLowerCase() === 'latte'); }
@@ -2685,7 +2728,7 @@ const mealKind0 = (p) => (p.kind && p.kind !== 'latte' ? p.kind : '') || ((p.tag
 // one entry can count as several (the owner, 2026-11-25): a big meal = 2 meals, or a meal and a bite. p.cnt = { meal, snack, treat }
 const mealCnt = (p) => p.cnt ? Object.assign({ meal: 0, snack: 0, treat: 0 }, p.cnt) : Object.assign({ meal: 0, snack: 0, treat: 0 }, { [mealKind0(p)]: 1 });
 const mealKind = (p) => { if (!p.cnt) return mealKind0(p); const c = mealCnt(p); return KINDS3.map((k) => k[0]).sort((a, b) => c[b] - c[a])[0]; };
-const mealCntText = (p) => { const c = mealCnt(p); const t = KINDS3.filter(([k]) => c[k] > 0).map(([k, one, many]) => c[k] === 1 ? one.toLowerCase() : c[k] + ' ' + many.toLowerCase()).join(' + '); return t ? t[0].toUpperCase() + t.slice(1) : 'Not counted'; };
+const mealCntText = (p) => sizeWord(mealCnt(p)); // Normal, Light, Large, Normal + light ... (meals.js)
 function PLAN0() { return { week: [0, 1, 2, 3, 4, 5, 6].map(() => ({ meal: 2, snack: 2, treat: 0 })), extras: [{ id: 'x-snackday', name: 'Snack day', meal: 0, snack: 0, any: 0, treat: 1, weekly: true }, { id: 'x-sugar', name: 'Low blood sugar', meal: 0, snack: 0, any: 1 }, { id: 'x-light', name: 'Light hike', meal: 0, snack: 1, any: 0 }, { id: 'x-hike', name: 'Proper hike', meal: 1, snack: 1, any: 0 }], days: {} }; }
 // "After every workout" on a task became "Always after" on the workout items (2026-11-11): each workout (not general
 // movement) names the tasks that had the switch on
@@ -2801,24 +2844,16 @@ function mealWeekSheet() {
   const mp = mealPlan();
   let h = `<div class="pgrid"><span></span>${PLANK.map((k) => `<span class="mono">${k[2]}</span>`).join('')}${WD.map((w, i) => `<span class="pd">${w}</span>${PLANK.map(([k]) => stepper('mwstep', i, k, mp.week[i][k] || 0)).join('')}`).join('')}</div>`;
   h += `<div class="fld" style="margin-top:16px"><span class="mono">Extras</span>${mp.extras.map((x) => `<div class="xrow"><div class="inrow"><span class="xdot" style="background:${xcol(x)}" aria-hidden="true"></span><input class="inp" data-xname="${x.id}" value="${esc(x.name)}" aria-label="Extra name"><button class="rm" data-a="xrm" data-v="${x.id}" aria-label="Remove ${esc(x.name)}">${icon('x', 14)}</button></div><div style="margin-top:8px">${colorField('x:' + x.id, xcol(x))}</div>${linkField(x)}
-    <div class="pgrid x"><span class="mono">Meals</span><span class="mono">Bites</span><span class="mono">Either</span><span class="mono">Snacks</span>${['meal', 'snack', 'any', 'treat'].map((f) => stepper('xstep', x.id, f, x[f] || 0)).join('')}</div>
+    <div class="pgrid x"><span class="mono">Normal</span><span class="mono">Light</span><span class="mono">Either</span><span class="mono">Snacks</span>${['meal', 'snack', 'any', 'treat'].map((f) => stepper('xstep', x.id, f, x[f] || 0)).join('')}</div>
     <button class="addbtn" data-a="xweekly" data-v="${x.id}" aria-pressed="${!!x.weekly}" style="min-height:36px;font-size:13px"><span class="circ ${x.weekly ? 'done' : ''}" style="--c:var(--quiet)">${x.weekly ? '✓' : ''}</span>Once a week at most</button></div>`).join('')}
     <button class="addbtn" data-a="xadd"><span class="plus">+</span>Add an extra</button></div>`;
-  h += breaksUI();
+  h += usualsField() + breaksUI();
   return h + `<div class="btns"><button class="btn dark" data-a="closesheet">Done</button></div>`;
 }
 // Food diary page, tidied (2026-11-02): calendar, then the picked day as one section (counts, extras, meals, tags),
 // then earlier days as quiet sections. Section style matches the Health page.
 // counters only for what I've had that day; what's still allowed sits in one quiet line, and kinds with nothing allowed and nothing had stay hidden (the owner, 2026-11-12)
-function planPanel(d) {
-  const r = dayCheck(d);
-  const cell = (n, max, label, ok, extra) => `<div class="cnt3 ${ok ? '' : 'over'}"><b>${n}<small>/${max}</small></b><span>${label}</span>${extra ? `<i>${extra}</i>` : ''}</div>`;
-  const ex = r.mealMax > r.base.meal ? '+' + (r.mealMax - r.base.meal) + ' extra' : '';
-  const K = [['meal', r.base.meal, 'Meals', r.mealOk, ex, r.mealMax], ['snack', r.snackMax, 'Bites', r.snackOk, '', r.snackMax], ['treat', r.treatMax, r.treatMax ? 'Snacks · snack day' : 'Snacks', r.treatOk, '', r.treatMax]];
-  // every kind the meal plan allots shows as a counter, and a kind with none allotted shows once I've had one (2026-11-13)
-  const show = K.filter(([k, , , , , mx]) => mx > 0 || r.c[k] > 0);
-  return show.length ? `<div class="counts${overOn(d) ? ' fgrey' : ''}">${show.map(([k, mx, l, ok, x]) => cell(r.c[k], mx, l, ok, x)).join('')}</div>` : '';
-}
+function planPanel(d) { return mealBars(d); } // thin bars in hairline boxes (meals.js, the owner, 2026-12-11)
 const dayLabel = (d) => relDay(d) === fmtDate(d) ? fmtDate(d) : relDay(d) + ', ' + fmtDate(d);
 function dayMeals(d) {
   const fa = foodAnswers(d);
@@ -2826,7 +2861,7 @@ function dayMeals(d) {
   const xs = dayExtras(d); const names = xs.map((x) => x.name.toLowerCase()); const rest = fa.filter((t) => !names.includes(String(t).toLowerCase()));
   const brk = breakHits(d);
   const line = rest.map((t) => `<span class="${brk.includes(t) ? 'brkt' : ''}">${esc(t)}</span>`).concat(xs.map((x) => `<span><i class="xdot sm" style="background:${xcol(x)}"></i>${esc(x.name)}</span>`)).concat(brk.filter((n) => !rest.includes(n)).map((n) => `<span class="brkt">${esc(n)}</span>`));
-  const h = (mealsOn(d).length ? `<div class="photos">${mealsOn(d).map((p) => mealTile(p, d)).join('')}</div>` : '') + (line.length ? `<p class="ftags xshow">${line.join('')}</p>` : '');
+  const h = mealRows(d) + (line.length ? `<p class="ftags xshow">${line.join('')}</p>` : '');
   return h && overOn(d) ? `<div class="fgrey">${h}</div>` : h; // greyed on overeating days, nothing is asked of me there (2026-11-10)
 }
 // What shows under the calendar (2026-11-02): calendar closed = the picked day (today by default) with its plan;
@@ -3026,8 +3061,7 @@ function photoSheet(s) {
   return (mealSrc(p) ? `<button class="mealpic" data-a="mealview" data-ref="${p.id}" data-v="${d}" aria-label="View the photo"><img src="${esc(mealSrc(p))}" alt="" style="width:100%;border-radius:14px;max-height:260px;object-fit:cover;display:block"></button>` : `<label class="addbtn" style="cursor:pointer">${icon('camera', 20)} Add a photo<input type="file" accept="image/*" id="photoin2" hidden></label>`) +
     `<div class="fld" style="margin-top:12px"><span class="mono">What was it</span><textarea class="inp" id="mealtxt" rows="2" placeholder="Like pasta with pesto" ${s.isNew ? 'data-autofocus' : ''}>${esc(p.text || '')}</textarea></div>
     <div class="fld"><span class="mono">Counts as</span><div class="pgrid pcnt">${KINDS3.map(([, , l]) => `<span class="mono">${l}</span>`).join('')}${KINDS3.map(([k]) => stepper('pcnt', p.id, k, mealCnt(p)[k])).join('')}</div></div>
-    <div class="fld"><span class="mono">Tags</span><div class="chips">${tags.map((t) => `<button class="hchip" data-a="ptag" data-v="${esc(t)}" aria-pressed="${(p.tags || []).includes(t)}" style="${(p.tags || []).includes(t) ? 'background:' + pale('#6FA24A') + ';border-color:#6FA24A' : ''}">${esc(t)}</button>`).join('')}</div>
-    ${addOpen('ptagnew') ? `<div class="inrow"><input class="inp" id="ptagnew" placeholder="New tag"><button class="btn" data-a="ptagadd">Add</button></div>` : `<div class="chips">${addChip('ptagnew', 'New tag')}</div>`}</div>
+    ${mealSrc(p) ? '' : `<div class="fld"><span class="mono">Icon</span><div class="micons">${FOOD_IC.map(([k, l]) => `<button data-a="pmicon" data-v="${k}" aria-pressed="${(p.icon || defIcon(p)) === k}" aria-label="${l}">${foodIc(k, 22)}</button>`).join('')}</div></div>`}
     <div class="btns"><button class="btn dark" data-a="mealdone">Done</button><button class="btn danger" data-a="photodel">Delete meal</button></div>`;
 }
 const curMeal = () => { const s = S.sheet; return s && s.kind === 'photo' ? mealsOn(s.d || T0).find((x) => x.id === s.ref) : null; };
@@ -3063,6 +3097,7 @@ async function addPhoto(file, into, nth, many) {
     cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
     const pic = await picFromCanvas(cv);
     if (into === 'jimg') { jAddImg(pic, cv.width / cv.height, nth || 0); return; }
+    if (into === 'newmeal') { const s = S.sheet; if (s && s.kind === 'mealnew2') { const n = document.getElementById('mnname'); if (n) s.name = n.value; s.pic = pic; renderLayer(); } return; }
     if (typeof into === 'string' && into.startsWith('board:')) { bPhoto(into.slice(6), pic, cv.width / cv.height); return; }
     if (typeof into === 'string' && into.startsWith('proj:')) { const g = G(into.slice(5)); if (g) change(() => { (g.photos = g.photos || []).push(Object.assign({ id: uid('ph'), d: T0 }, pic)); }, 'Photo added'); return; }
     if (into) { mcapture(); const p = curMeal(); if (p) { change(() => { Object.assign(p, pic); }, 'Photo added'); renderLayer(); } return; }
