@@ -1,12 +1,13 @@
 // ---------- Hobbies (rebuilt on the building blocks, 2026-11-06) ----------
-// g-hobbies > hobby groups (style 'hobby', shown as folder tabs down the right edge) > kids: activities (items I just tick)
-// and projects (groups, style 'project') > project tasks (one-off tasks that can be scheduled like any other task).
+// g-hobbies > hobby groups (style 'hobby', shown as folder tabs down the right edge) > kids: activities (a plain list of what the hobby
+// involves) and projects (groups, style 'project') > project tasks (a to-do list: it.pdone, no dates).
+// Hobbies are a memory aid only (the owner, 2026-12-14): nothing in them is tracked by day, nothing goes on Today, the Schedule or Insight.
 // A project can be on hold (its own folding row, closed by default) or finished (p.done = date): finished ones live in
 // the ⋯ menu's Archive. Surprise me is the wheel tab at the top of the folders.
 // every hobby item can be overdone by default (2026-11-11): swipe it to the left in Hobbies for Too much
 function hobOverFix(m) { if (m.settings.hobOver1 || !m.groups || !m.groups['g-hobbies']) return; m.settings.hobOver1 = true;
   const G0 = (k) => m.groups[k]; m.groups['g-hobbies'].kids.filter(G0).forEach((h) => G0(h).kids.forEach((k) => { if (m.items[k] && m.items[k].overdo === undefined) m.items[k].overdo = true; if (G0(k) && G0(k).style === 'project') G0(k).kids.forEach((t) => { if (m.items[t] && m.items[t].overdo === undefined) m.items[t].overdo = true; }); })); }
-function hMigrate(m) { m.settings = m.settings || {}; if (m.settings.hobbies1) { hobOverFix(m); return; } m.settings.hobbies1 = true;
+function hMigrate(m) { m.settings = m.settings || {}; if (m.settings.hobbies1) { hobOverFix(m); hobNoTrack(m); return; } m.settings.hobbies1 = true;
   if (m.groups['g-hobbies']) return;
   const G0 = (id, o) => { m.groups[id] = Object.assign({ kids: [] }, o); return id; };
   const I0 = (id, o) => { if (!m.items[id]) m.items[id] = Object.assign({ type: 'task', when: { mode: 'every', n: 1 }, kind: 'behaviour', tags: ['t-hobby'], insight: true, made: '2026-10-01', dur: 30 }, o); return id; };
@@ -39,12 +40,38 @@ const hobActs = (h) => G(h).kids.filter((k) => I(k));
 const hobProjs = (h) => G(h).kids.filter((k) => G(k) && G(k).style === 'project');
 const hobOf = (pid) => hobIds().find((h) => G(h).kids.includes(pid));
 const projTasks = (p) => G(p).kids.filter((k) => I(k));
-const lastEver = (id) => Object.keys(M.log).filter((d) => d <= T0 && val(d, id)).sort().pop() || null;
-// last worked on: days I marked it, or ticked one of its tasks; a photo alone doesn't count, so undoing today really undoes it (2026-11-11)
-const projLast = (p) => projTasks(p).map(lastEver).concat(G(p).worked || []).filter(Boolean).sort().pop() || null;
-const hobLast = (h) => hobActs(h).map(lastEver).concat(hobProjs(h).map(projLast)).filter(Boolean).sort().pop() || null;
+const pjDone = (k) => !!(I(k) && I(k).pdone);
 const agoText = (d) => { const n = diff(d, T0); return n <= 0 ? 'today' : n === 1 ? 'yesterday' : n < 14 ? n + ' days ago' : n < 60 ? Math.round(n / 7) + ' weeks ago' : Math.round(n / 30) + ' months ago'; };
 const projSrc = (x) => x.asset ? blobUrl(x.asset) : x.src;
+// every item that lives in a hobby (activities and project tasks, archived hobbies and finished projects too)
+const hobItemIds = () => allHobIds().flatMap((h) => G(h).kids.flatMap((k) => I(k) ? [k] : G(k) && G(k).style === 'project' ? projTasks(k) : []));
+const isHobItem = (id) => !!id && hobItemIds().includes(id);
+// no tracking in Hobbies (the owner, 2026-12-14: "The app needs to narrow focus on what I ought to do, not everything I do"):
+// old hobby history is deleted, hobby items leave Today, the Schedule, routines and Insight, the Hobby generic goes,
+// and a project task that was ever ticked becomes a done to-do
+function hobNoTrack(m) { if (m.settings.hobNoTrack1 || !m.groups['g-hobbies']) return; m.settings.hobNoTrack1 = true;
+  const G0 = (k) => m.groups[k]; const H = m.groups['g-hobbies'].kids.filter(G0);
+  const P = H.flatMap((h) => G0(h).kids.filter((k) => G0(k) && G0(k).style === 'project'));
+  const acts = H.flatMap((h) => G0(h).kids.filter((k) => m.items[k])), tasks = P.flatMap((p) => G0(p).kids.filter((k) => m.items[k]));
+  const slots = Object.keys(m.items).filter((k) => m.items[k].type === 'slot' && m.items[k].opens === 'hobbies');
+  const ids = new Set(acts.concat(tasks, slots));
+  const ever = (k) => Object.keys(m.log || {}).some((d) => { const v = m.log[d] && m.log[d][k]; return v && !(typeof v === 'string' && v.startsWith('miss')); });
+  tasks.forEach((k) => { if (!m.items[k].persist && ever(k)) m.items[k].pdone = true; });
+  // the days: every log entry of a hobby item (ticks, notes, details, part twos)
+  Object.values(m.log || {}).forEach((L0) => Object.keys(L0).forEach((k) => { const i = k.indexOf(':'); if (ids.has(k) || (i > 0 && ids.has(k.slice(i + 1)))) delete L0[k]; }));
+  // off Today, the Schedule, routines and the bad day list; projects stay in their hobby, tasks in their project
+  Object.values(m.groups).forEach((g) => { if (g.style === 'hobby' || g.style === 'project' || !g.kids) return; g.kids = g.kids.filter((k) => !ids.has(k)); });
+  Object.values(m.items).forEach((it) => { if (it.steps) it.steps = it.steps.filter((k) => !ids.has(k)); if (it.links) it.links = it.links.filter((k) => !ids.has(k)); });
+  slots.forEach((k) => { delete m.items[k]; });
+  acts.concat(tasks).forEach((k) => { const it = m.items[k]; it.when = { mode: 'once', date: null }; it.insight = false; it.tags = (it.tags || []).filter((t) => t !== 't-hobby');
+    ['time', 'multi', 'optional', 'optDays', 'flow', 'past', 'links', 'overdo', 'turns', 'set'].forEach((f) => { delete it[f]; }); });
+  P.forEach((p) => { ['worked', 'much', 'muchK', 'workAuto', 'muchAuto', 'prevAct', 'muchWork'].forEach((f) => { delete G0(p)[f]; }); });
+  if (m.tags) delete m.tags['t-hobby']; Object.values(m.items).forEach((it) => { if (it.tags) it.tags = it.tags.filter((t) => t !== 't-hobby'); });
+  m.reminders = (m.reminders || []).filter((r) => !ids.has(r.item));
+  const st = m.settings; if (st.insEdit) { delete st.insEdit['tag:t-hobby']; Object.values(st.insEdit).forEach((e) => { if (e.ids) e.ids = e.ids.filter((k) => !ids.has(k)); if (e.tags) e.tags = e.tags.filter((t) => t !== 't-hobby'); }); }
+  (st.insCircles || []).forEach((u) => { if (u.ids) u.ids = u.ids.filter((k) => !ids.has(k)); if (u.tags) u.tags = u.tags.filter((t) => t !== 't-hobby'); });
+  if (m.rOpen) Object.values(m.rOpen).forEach((o) => { if (o && typeof o === 'object') ids.forEach((k) => { delete o[k]; }); });
+}
 function hobArea(id) { const h = hobIds().find((k) => G(k).kids.includes(id)); if (h) return G(h).name; const p = hobIds().flatMap(hobProjs).find((k) => G(k).kids.includes(id)); return p ? G(hobOf(p)).name + ' · ' + G(p).name : ''; }
 
 function hobRail() {
@@ -61,10 +88,10 @@ function renderHobbies() {
   if (S.hob === 'surprise') return surprisePage();
   if (S.proj && G(S.proj) && !G(S.proj).done) return projPage(S.proj);
   S.proj = null; const h = S.hob; const g = G(h);
-  const actRow = (id) => { const it = I(id); const done = isDone(id, T0); const ld = lastEver(id);
-    return `<div class="row" data-ref="${id}">${tickCircle(id, T0, true)}<button class="lbl" data-a="${S.edit ? 'open' : 'hobact'}" data-ref="${id}" style="text-align:left"><span>${nm(id, it.name)}</span><span class="sub">${done ? 'Logged today' : ld ? 'Last done ' + agoText(ld) : 'Not done yet'}</span></button>${tail(id, h)}</div>`; };
-  const projRow = (p) => { const x = G(p); const ph = (x.photos || []).slice(-1)[0]; const ld = projLast(p); const T = projTasks(p); const left = T.filter((t) => !keeps(t) && !lastEver(t)).length;
-    return `<div class="row prow" data-ref="${p}"><span class="pthumb" style="--c:${g.color}">${ph ? `<img src="${esc(projSrc(ph))}" alt="">` : ''}</span><button class="lbl" data-a="${S.edit ? 'gear' : 'hobproj'}" data-ref="${p}" style="text-align:left">${nm(p, x.name)}<span class="sub">${(x.worked || []).includes(T0) ? 'Worked on today' : ld ? 'Last worked on ' + agoText(ld) : 'Not started'}${T.length ? ' · ' + left + ' left' : ''}</span></button>${S.edit ? tail(p, h) : `<span class="chev" aria-hidden="true">${icon('chevron-right', 16)}</span>`}</div>`; };
+  // an activity is just its name now: what the hobby involves, nothing to tick (2026-12-14)
+  const actRow = (id) => `<div class="row" data-ref="${id}">${S.edit ? `<button class="lbl" data-a="open" data-ref="${id}" style="text-align:left">${nm(id, I(id).name)}</button>` : `<span class="lbl">${inm(id)}</span>`}${tail(id, h)}</div>`;
+  const projRow = (p) => { const x = G(p); const ph = (x.photos || []).slice(-1)[0]; const T = projTasks(p); const left = T.filter((t) => !pjDone(t)).length;
+    return `<div class="row prow" data-ref="${p}"><span class="pthumb" style="--c:${g.color}">${ph ? `<img src="${esc(projSrc(ph))}" alt="">` : ''}</span><button class="lbl" data-a="${S.edit ? 'gear' : 'hobproj'}" data-ref="${p}" style="text-align:left">${nm(p, x.name)}<span class="sub">${!T.length ? 'No tasks yet' : left ? left + ' left' : 'All tasks done'}</span></button>${S.edit ? tail(p, h) : `<span class="chev" aria-hidden="true">${icon('chevron-right', 16)}</span>`}</div>`; };
   const A = hobActs(h), P = hobProjs(h).filter((p) => !G(p).done), live = P.filter((p) => !G(p).hold), held = P.filter((p) => G(p).hold);
   const hk = 'hbhold:' + h; if (S.open[hk] === undefined) S.open[hk] = false;
   let out = '';
@@ -79,12 +106,13 @@ function renderHobbies() {
   return out;
 }
 function projPage(p) { const x = G(p); const h = hobOf(p); const c = G(h).color;
-  const T = projTasks(p); const open = T.filter((t) => { const d = lastEver(t); return keeps(t) || !d || d === T0; }); const nDone = T.length - T.filter((t) => !lastEver(t)).length;
-  const row = (id, i) => { const it = I(id); const w = whenText(it); const done = isDone(id, T0);
-    return `<div class="row" data-ref="${id}">${tickCircle(id, T0, true)}<button class="lbl" data-a="${S.edit ? 'open' : 'sched'}" data-ref="${id}" style="text-align:left"><span>${nm(id, it.name)}</span><span class="sub">${done ? 'Done today' : w || (i === 0 ? 'Next up' : '')}</span></button>${tail(id, p)}</div>`; };
+  // project tasks are a to-do list (2026-12-14): a tick marks it done, no day, no Schedule; done ones wait below, faint
+  const T = projTasks(p); const open = T.filter((t) => !pjDone(t)), dn = T.filter(pjDone);
+  const row = (id, i) => { const it = I(id); const done = pjDone(id);
+    return `<div class="row${done ? ' past' : ''}" data-ref="${id}">${S.edit ? `<span class="circ${done ? ' done' : ''}" style="--c:${c}" aria-hidden="true"></span>` : `<button class="tickbtn" data-a="pjtick" data-ref="${id}" aria-label="${done ? 'Untick' : 'Tick'} ${esc(it.name)}"><span class="circ${done ? ' done' : ''}" style="--c:${c}"></span></button>`}<button class="lbl" data-a="${S.edit ? 'open' : 'pjtick'}" data-ref="${id}" style="text-align:left"><span>${nm(id, it.name)}</span>${!done && i === 0 ? '<span class="sub">Next up</span>' : ''}</button>${tail(id, p)}</div>`; };
   const ph = x.photos || [];
   let out = lcardPlus('pjt:' + p, 'Tasks', open.length || '', // only counts the tasks that show (2026-11-08)
-     open.map(row).join('') || (T.length ? '<p class="empty">All done.</p>' : ''), '');
+     (open.map(row).join('') || (T.length ? '<p class="empty">All done.</p>' : '')) + dn.map((k) => row(k, 1)).join(''), '');
   out += photosCard(p);
   // notes became files: notes, boards and PDFs (2026-11-08); On hold and Finished live in the ⋯ menu
   out += filesCard(p);
@@ -98,7 +126,7 @@ function surprisePage() {
   const pool = M.settings.hobPool || {};
   if (S.edit) return `<div class="card rollcard">${hobWheel()}</div>` + hobTabsCard() + lcard(null, 'Surprise me picks from', '', hobIds().map((h) => `<div class="tg"><span class="l"><span class="hdot" data-col="${h}" role="button" aria-label="Change the ${esc(G(h).name)} colour" style="background:${G(h).color};width:16px;height:16px;display:inline-block;border-radius:8px;margin-right:10px;vertical-align:-3px;outline:1.5px dashed var(--faint);outline-offset:2px"></span>${esc(G(h).name)}</span><button class="swt" role="switch" aria-checked="${pool[h] !== false}" data-a="hobpool" data-v="${h}" aria-label="${esc(G(h).name)}"></button></div>`).join(''));
   const r = S.roll && !S.spinning && suggestion(S.roll);
-  return `<div class="card rollcard">${hobWheel()}${r ? `<div class="rollin"><span class="mono" style="color:${r.color}">${esc(r.hobby)}</span><p class="rollt">${esc(r.text)}</p><p class="rolls">${esc(r.sub)}</p><div class="pjbtns" style="justify-content:center"><button class="btn" data-a="hobrollgo">Open</button>${r.go ? `<button class="btn" data-a="projwork" data-ref="${r.go}" aria-pressed="${(G(r.go).worked || []).includes(T0)}">${(G(r.go).worked || []).includes(T0) ? 'Done today' : 'Worked on it'}</button>` : ''}</div></div>` : ''}</div>`;
+  return `<div class="card rollcard">${hobWheel()}${r ? `<div class="rollin"><span class="mono" style="color:${r.color}">${esc(r.hobby)}</span><p class="rollt">${esc(r.text)}</p><p class="rolls">${esc(r.sub)}</p><div class="pjbtns" style="justify-content:center"><button class="btn" data-a="hobrollgo">Open</button></div></div>` : ''}</div>`;
 }
 // the spinning wheel (Stone, 2026-11-23): a flat slice per hobby in the pool, its name running out from the hub, an ink pointer on top;
 // a tap spins it and it lands on the roll. Names are flipped on the left half so they never read upside down.
@@ -157,32 +185,21 @@ function spinTo(h) { const H = wheelHobs(), i = H.indexOf(h); if (i < 0) return;
 const openProjs = (h) => hobProjs(h).filter((p) => !G(p).hold && !G(p).done);
 function rollPool(h) { const P = openProjs(h); const cov = P.map((p) => G(p).act).filter(Boolean); return P.concat(hobActs(h).filter((a) => !cov.includes(a))); }
 function rollPick(h) { const L = rollPool(h); return L.length ? L[Math.floor(Math.random() * L.length)] : null; }
-function suggestion(h) { if (!G(h)) return null; const g = G(h); const L = rollPool(h); const ld = hobLast(h);
+function suggestion(h) { if (!G(h)) return null; const g = G(h); const L = rollPool(h);
   const pk = L.includes(S.rollPick) ? S.rollPick : L[0]; const pj = pk && G(pk) ? pk : null; const act = pk && I(pk) ? pk : null;
-  return { hobby: g.name, color: g.color, text: pj ? 'Work on ' + G(pj).name.toLowerCase() : act ? tnm(act) : 'Some ' + g.name.toLowerCase(), sub: ld ? 'Last done ' + agoText(ld) : 'Not done yet', go: pj || null, act }; }
-// Worked on it: a project gets today as a day I worked on it, and the activity it covers counts as done today
-// a day I worked on a project, today or earlier (the owner, 2026-11-27): the same as Worked on it, for that day
-function projWorkOn(p, d) { const x = G(p); if (!x) return; S.sheet = null; if ((x.worked || []).includes(d)) { flash('Already logged ' + (d === T0 ? 'today' : lowDay(d))); render(); return; }
-  if (d === T0) { projWork(p); return; }
-  change(() => { x.worked = (x.worked || []).concat(d).sort().slice(-400); if (x.act && I(x.act) && !val(d, x.act)) L(d)[x.act] = 'done'; }, 'Worked on ' + x.name + ' ' + lowDay(d)); }
-function projWork(p) { const x = G(p); if (!x) return; const was = (x.worked || []).includes(T0);
-  change(() => { if (was) { x.worked = x.worked.filter((d) => d !== T0); if ((x.workAuto === T0 || x.muchAuto === T0) && x.act && M.log[T0]) { delete M.log[T0][x.act]; } delete x.workAuto; if ((x.much || []).includes(T0)) { x.much = x.much.filter((d) => d !== T0); if (x.muchK) delete x.muchK[T0]; } delete x.muchAuto; delete x.prevAct; delete x.muchWork; }
-    else { x.worked = (x.worked || []).concat(T0).slice(-400); if (x.act && I(x.act) && !val(T0, x.act)) { (M.log[T0] = M.log[T0] || {})[x.act] = 'done'; x.workAuto = T0; } } }); }
+  return { hobby: g.name, color: g.color, text: pj ? 'Work on ' + G(pj).name.toLowerCase() : act ? tnm(act) : 'Some ' + g.name.toLowerCase(), sub: pj && G(pj).hold ? 'On hold' : '', go: pj || null, act }; }
 function rollHobby() { const pool = M.settings.hobPool || {}; const H = hobIds().filter((h) => pool[h] !== false && h !== S.roll); if (!H.length) return null;
-  const w = H.map((h) => { const ld = hobLast(h); return 1 + (ld ? Math.min(30, diff(ld, T0)) : 30); }); let t = Math.random() * w.reduce((a, b) => a + b, 0);
-  for (let i = 0; i < H.length; i++) { t -= w[i]; if (t <= 0) return H[i]; } return H[H.length - 1]; }
-function hobNewTask(p) { const D = { name: '', type: 'task', kind: 'behaviour', overdo: true, tags: [], made: T0, dur: 30, insight: false, when: { mode: 'once', date: null } };
-  openSheet({ kind: 'item', isNew: true, title: 'New task · ' + G(p).name, draft: D, block: eveBlock(), home: p, steps: [] }); }
-function hobNewAct(h) { const D = { name: '', type: 'task', kind: 'behaviour', overdo: true, tags: ['t-hobby'], made: T0, dur: 30, when: { mode: 'once', date: null }, icon: G(h).icon };
+  return H[Math.floor(Math.random() * H.length)]; } // pure chance, nothing leans on what I did last (2026-12-14)
+function hobNewTask(p) { const D = { name: '', type: 'task', kind: '', tags: [], made: T0, dur: 30, insight: false, when: { mode: 'once', date: null } };
+  openSheet({ kind: 'item', isNew: true, title: 'New task · ' + G(p).name, draft: D, block: null, home: p, steps: [], hobtask: true }); }
+function hobNewAct(h) { const D = { name: '', type: 'task', kind: '', tags: [], insight: false, made: T0, dur: 30, when: { mode: 'once', date: null }, icon: G(h).icon };
   openSheet({ kind: 'item', isNew: true, title: 'New activity · ' + G(h).name, draft: D, block: null, home: h, steps: [], hobact: true }); }
 function finishedProjects() { return allHobIds().flatMap((h) => hobProjs(h).filter((p) => G(p).done).map((p) => ({ p, h }))).sort((a, b) => G(b.p).done.localeCompare(G(a.p).done)); }
 function hobAction(act, a, ref, v) {
   switch (act) {
     case 'hobpick': if (S.hob === v && S.proj) S.proj = null; else { S.hob = v; S.proj = null; } render(); $('#main').scrollTop = 0; return true;
     case 'hobproj': S.proj = ref; render(); $('#main').scrollTop = 0; return true;
-    // a tap on an activity opens the same logging pop-up as Studies and Home items, so I can log a past day (the owner, 2026-11-27)
-    case 'hobact': openSheet({ kind: 'vwhen', ref, title: I(ref).name }); return true;
-    case 'pjlog': S.menu = false; openSheet({ kind: 'vpjwhen', ref, title: G(ref).name }); return true;
+    case 'pjtick': { const it = I(ref); if (!it) return true; const was = !!it.pdone; change(() => { if (was) delete it.pdone; else it.pdone = true; }); return true; }
     case 'hobnewact': hobNewAct(v); return true;
     case 'hobnewtask': hobNewTask(v); return true;
     case 'hobnewproj': { const id = uid('pj'); change(() => { M.groups[id] = { name: 'New project', style: 'project', kids: [], photos: [] }; G(v).kids.push(id); }, null, false); S.proj = id; render(); openSheet({ kind: 'group', ref: id, title: 'Project', isNew: true }); return true; }
@@ -195,7 +212,6 @@ function hobAction(act, a, ref, v) {
     case 'projback': { const x = G(ref); change(() => { delete x.done; }, 'Brought back ' + x.name); return true; }
     case 'projphrm': { const x = G(ref); change(() => { x.photos = (x.photos || []).filter((q) => q.id !== v); }, 'Photo removed'); if (VW && VW.kind === 'photo') vwPhoto(); return true; }
     case 'hobpool': { change(() => { const P = M.settings.hobPool = M.settings.hobPool || {}; if (P[v] === false) delete P[v]; else P[v] = false; }); return true; }
-    case 'projwork': if (S.sheet && S.sheet.kind === 'vpjwhen') S.sheet = null; projWork(ref); return true;
     case 'hobroll': { if (S.spinning) return true; const h = rollHobby(); if (!h) { flash('Nothing in the pool'); return true; } spinTo(h); return true; }
     case 'hobrollgo': { const r = suggestion(S.roll); if (!r) return true; S.hob = S.roll; S.proj = r.go; S.roll = null; render(); return true; }
   }
@@ -213,26 +229,3 @@ function wheelBurst(h) { const ph = document.getElementById('phone'), sv = docum
     p.animate([{ transform: 'translate(-50%,-50%) rotate(0deg)', opacity: 1 }, { transform: `translate(calc(-50% + ${dx}px),calc(-50% + ${dy}px)) rotate(${sp / 2}deg)`, opacity: 1, offset: 0.45 },
       { transform: `translate(calc(-50% + ${dx * 1.25}px),calc(-50% + ${dy + 260}px)) rotate(${sp}deg)`, opacity: 0 }], { duration: 1500 + Math.random() * 700, easing: 'cubic-bezier(.15,.7,.35,1)', fill: 'forwards' }); }
   try { if (navigator.vibrate) navigator.vibrate(12); } catch (_) {} }
-
-// swipe a project to the right to say I worked on it today; again to take it back (the owner, 2026-11-11)
-let pws = null;
-// swipe right to left on a project or a hobby item: Too much today, again to take it back (2026-11-11)
-document.addEventListener('pointerdown', (e) => { if (S.edit || S.sheet || S.area !== 'hobbies' || e.button > 0) return; const row = e.target.closest && e.target.closest('#view .row[data-ref]'); if (!row) return;
-  const ref = row.dataset.ref; const proj = row.classList.contains('prow'); if (!proj) return; pws = { row, proj, x: e.clientX, y: e.clientY, on: false, dx: 0 }; });
-document.addEventListener('pointermove', (e) => { const w = pws; if (!w) return; const dx = e.clientX - w.x, dy = e.clientY - w.y;
-  if (!w.on) { if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { pws = null; return; } if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.4 && dx > 0) { w.on = true; w.row.style.transition = 'none'; } else return; }
-  w.dx = Math.max(0, Math.min(110, dx)); w.row.style.transform = `translateX(${w.dx}px)`; });
-const pwsEnd = (e) => { const w = pws; pws = null; if (!w || !w.on) return; w.row.style.transition = 'transform .2s'; w.row.style.transform = '';
-  if (e.type !== 'pointerup' || Math.abs(w.dx) <= 60) return; suppress = true; setTimeout(() => { suppress = false; }, 300); try { if (navigator.vibrate) navigator.vibrate(8); } catch (_) {}
-  if (w.dx > 0) projWork(w.row.dataset.ref); }; // Too much is gone (2026-11-12): only the right swipe on a project, Worked on
-function projMuch(p) { const x = G(p); if (!x) return; const on = (x.much || []).includes(T0); const act = x.act && I(x.act) ? x.act : null;
-  if (on) { change(() => { x.much = x.much.filter((d) => d !== T0); if (x.muchK) delete x.muchK[T0]; if (x.muchWork === T0) { x.worked = (x.worked || []).filter((d) => d !== T0); if (x.workAuto === T0 && x.act && M.log[T0] && x.muchAuto !== T0) delete M.log[T0][x.act]; delete x.workAuto; } delete x.muchWork;
-    if (act && x.muchAuto === T0) { if (x.prevAct === undefined) delete L(T0)[act]; else L(T0)[act] = x.prevAct; } delete x.muchAuto; delete x.prevAct; }, 'Not too much'); return; }
-  // Too much on a project also makes its activity too much today, the way working on it ticks the activity (2026-11-11)
-  change(() => { x.much = (x.much || []).concat(T0).slice(-400); if (!(x.worked || []).includes(T0)) { x.worked = (x.worked || []).concat(T0).slice(-400); x.muchWork = T0; }
-    if (act) { const cur = val(T0, act); if (!String(cur || '').startsWith('much')) { x.prevAct = cur === undefined ? undefined : cur; if (x.prevAct === undefined) delete x.prevAct; L(T0)[act] = 'much'; x.muchAuto = T0; } } });
-  openSheet({ kind: 'much', ref: p, title: 'Too much' }); }
-function hobMuch(id) { const it = I(id); if (!it) return; const cur = String(val(T0, id) || '');
-  if (cur.startsWith('much')) { change(() => { L(T0)[id] = 'done'; }, 'Not too much'); return; }
-  change(() => { L(T0)[id] = 'much'; }); openSheet({ kind: 'much', ref: id, title: 'Too much' }); }
-document.addEventListener('pointerup', pwsEnd); document.addEventListener('pointercancel', pwsEnd);

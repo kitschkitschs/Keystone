@@ -12,7 +12,7 @@ const iavg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
 const ITICK = ['task', 'step', 'routine'];
 // trackers a circle can count (2026-11-08: Insight gathers items from tags, so a Sleep tag brings Sleep quality and the sleep tags too)
 const insTrkOk = (k) => { const it = I(k); return !!it && it.type === 'tracker' && (SCALES[it.scale] || ['yesno', 'avoid'].includes(it.scale)); };
-const insCountable = (k) => !!I(k) && !I(k).brk && (ITICK.includes(I(k).type) || insTrkOk(k));
+const insCountable = (k) => !!I(k) && !I(k).brk && !(typeof isHobItem === 'function' && isHobItem(k)) /* hobbies are never in Insight (2026-12-14) */ && (ITICK.includes(I(k).type) || insTrkOk(k));
 const insTagged = (tags) => Object.keys(M.items).filter((k) => (I(k).tags || []).some((t) => (tags || []).includes(t)));
 // how often an item is meant to happen: num0 times in den0 days (Loop's frequency)
 function insFreq(id) { const it = I(id); let w = it.when;

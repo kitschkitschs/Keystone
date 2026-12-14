@@ -76,7 +76,7 @@ function seed() {
   add('t-brine', { name: 'Brine the chicken', type: 'task', when: { mode: 'once', date: T0 }, icon: 'cooking-pot', color: '#F08A3E', insight: false });
   add('t-walk', { name: 'Short walk', type: 'task', when: { mode: 'every', n: 1 }, icon: 'footprints', color: '#6FA24A', tags: ['t-move'] });
   add('t-tv', { name: 'TV', type: 'task', when: { mode: 'every', n: 1 }, overdo: true, icon: 'tv', color: '#A877C4', tags: ['t-media'] });
-  add('t-knit', { name: 'Knit', type: 'task', when: { mode: 'every', n: 1 }, overdo: true, icon: 'scissors', color: '#EC8FA8', tags: ['t-hobby'] });
+  add('t-knit', { name: 'Knit', type: 'task', when: { mode: 'every', n: 1 }, overdo: true, icon: 'scissors', color: '#EC8FA8', tags: [] });
   add('t-tax', { name: 'Send the tax form', type: 'task', when: { mode: 'once', date: addDays(T0, 3) }, insight: false, icon: 'mail' });
   add('t-lamp', { name: 'Fix the lamp', type: 'task', when: { mode: 'once', date: null }, insight: false, icon: 'wrench' });
   add('a-hair', { name: 'Hairdresser', type: 'appt', date: T0, time: '18:30', note: 'Reminder 1 h before', insight: false, kind: '' });
@@ -108,7 +108,7 @@ function seed() {
       'c-travel': { name: 'Travel', style: 'acat', holds: 'appt', color: '#5FA8A0', icon: 'plane', kids: [] }
     },
     items: it,
-    tags: { 't-hyg': 'Hygiene', 't-move': 'Movement', 't-media': 'Media', 't-hobby': 'Hobbies', 't-sleep': 'Sleep' },
+    tags: { 't-hyg': 'Hygiene', 't-move': 'Movement', 't-media': 'Media', 't-sleep': 'Sleep' },
     log, snap, settings: {}
   });
 }
@@ -150,6 +150,8 @@ const _xi = (r) => typeof r === 'string' ? M.items[r] : r; const tnm = (r) => { 
 const inm = (r) => { const it = _xi(r) || {}; return esc(it.name || '') + (it.extra ? `<span class="mono hxt">${esc(it.extra)}</span>` : ''); };
 function blockIds() { return G('g-blocks').kids.filter((k) => G(k)); }
 function placements(ref) { const out = []; for (const [gid, g] of Object.entries(M.groups)) if (g.kids.includes(ref)) out.push(gid); for (const [rid, r] of Object.entries(M.items)) if ((r.steps || []).includes(ref)) out.push('s:' + rid); return out; }
+// hobby items are never tracked (2026-12-14): pickers and lists that log or plan leave them out
+const notHob = () => { const H = new Set(typeof hobItemIds === 'function' ? hobItemIds() : []); return (k) => !H.has(k); };
 function homeOf(ref) { return placements(ref)[0]; }
 // the colour comes from where the item lives (a room, a subject group, a project), not from the day block it was put in; only an item that
 // lives in a day block alone takes the block's colour (2026-11-11: circles changed colour when a chore went into a block)
@@ -456,7 +458,7 @@ function pickUI(s) { const q = (s.q || '').trim().toLowerCase(); const rows = s.
 // the row that opens it, where a list used to be
 const pickBtn = (act, label, ref = '') => `<button class="addbtn" data-a="${act}"${ref ? ` data-ref="${esc(ref)}"` : ''}><span class="plus">+</span>${esc(label)}</button>`;
 function badPickAll() { const on = new Set(badList());
-  return Object.keys(M.items).filter((k) => { const it = I(k); if (!it || it.arch || !['task', 'routine', 'checkin', 'slot'].includes(it.type) || it.part || it.brk) return false;
+  return Object.keys(M.items).filter(notHob()).filter((k) => { const it = I(k); if (!it || it.arch || !['task', 'routine', 'checkin', 'slot'].includes(it.type) || it.part || it.brk) return false;
     if (it.type === 'task' && !repeatable(it) && !it.persist && everDone(k) && !on.has(k)) return false;
     const pl = placements(k).filter((p) => p !== 'g-bad'); if (!pl.length) return false;
     return !pl.some((p) => G(p) && G(p).style === 'project'); }); } // hobby project tasks stay in their project, as in routines
@@ -819,7 +821,7 @@ function pastDay(d) {
   const mi = missedOn(d);
   dayList(d).forEach((x) => x.items.concat(x.appts || []).forEach((id) => { const it = I(id); if (it && !it.brk /* breaks are only for time estimation, never logged (the owner, 2026-11-27) */ && !['checkin', 'slot'].includes(it.type) && !isDone(id, d) && !mi.includes(id) && !tk.includes(id)) mi.push(id); }));
   const ml0 = (id) => ln(I(id).name, '', '', `data-a="peek" data-ref="${id}" data-d="${d}"`, colorOf(id)).replace('class="pdl"', 'class="pdl pdmiss"');
-  [['task', 'Tasks'], ['appt', 'Plans'], ['home', 'Home'], ['study', 'Study'], ['train', 'Training'], ['hob', 'Hobbies']].forEach(([k, t]) => {
+  [['task', 'Tasks'], ['appt', 'Plans'], ['home', 'Home'], ['study', 'Study'], ['train', 'Training']].forEach(([k, t]) => {
     const ids = tk.filter((id) => kindOf(id) === k); let L = ids.map((id) => tl(id, k === 'study' && sm[id] ? mins(sm[id]) : ''));
     const mk = mi.filter((id) => kindOf(id) === k);
     if (k === 'study') L = L.concat(Object.entries(sm).filter(([id]) => !ids.includes(id)).map(([id, m]) => ln(I(id) ? I(id).name : 'Study', '', mins(m), '', I(id) ? colorOf(id) : M.areas.study.color)), sup && sup.min ? [ln('Study support', '', mins(Math.round(sup.min)), '', M.areas.study.color)] : []);
@@ -836,7 +838,7 @@ function pastDay(d) {
   const KIND = { task: 'Task', routine: 'Routine', appt: 'Plan', tracker: 'Tracker' };
   // added and written: real previews of notes, journal pages and boards (2026-11-08)
   const NT = (M.notes || []).filter((n) => n.upd && day(n.upd) === d), JJ = (M.journal || []).filter((j) => j.d === d && (j.text || (j.ims || []).length)), BB = (M.boards || []).filter((b) => b.upd && day(b.upd) === d);
-  const AL = Object.keys(M.items).filter((id) => I(id).made === d && KIND[I(id).type] && !I(id).part && !I(id).sample).map((id) => ln(tnm(id), '', '', `data-a="peek" data-ref="${id}" data-d="${d}"`, colorOf(id)));
+  const AL = Object.keys(M.items).filter(notHob()).filter((id) => I(id).made === d && KIND[I(id).type] && !I(id).part && !I(id).sample).map((id) => ln(tnm(id), '', '', `data-a="peek" data-ref="${id}" data-d="${d}"`, colorOf(id)));
   if (NT.length) AL.push(`<div class="hscroll postrow pdprev">${NT.map(postit).join('')}</div>`);
   if (JJ.length) AL.push(`<div class="hscroll jrow pdprev">${JJ.map(jcard).join('').replace(/data-a="jopen"/g, 'data-a="pdjopen"')}</div>`);
   if (BB.length) AL.push(`<div class="hscroll brow pdprev">${BB.map(bCard).join('').replace(/data-a="bdopen"/g, 'data-a="pdbopen"')}</div>`);
@@ -1227,7 +1229,7 @@ function renderPlan() {
   // a repeat and a routine are a Task set up a certain way (a repeat, steps), so they're not separate choices (the owner, 2026-11-24)
   const AO = [['once', 'One-off task'], ['task', 'Task'], ['break', 'Break']];
   // generic items (2026-11-11): they stand in on a day with nothing specific from their section, and open it to pick the real thing
-  const GO = [['study', 'Studies'], ['chores', 'Chores'], ['hobbies', 'Hobbies'], ['training', 'Movement'], ['workouts', 'Workouts'], ['mobility', 'Mobility']];
+  const GO = [['study', 'Studies'], ['chores', 'Chores'], ['training', 'Movement'], ['workouts', 'Workouts'], ['mobility', 'Mobility']];
   const slots = Object.keys(M.items).filter((id) => I(id).type === 'slot' && placements(id).some((p) => G(p) && G(p).style === 'dayblock'));
   const slotRow = (id) => { const blk = placements(id).find((p) => G(p) && G(p).style === 'dayblock');
     return `<div class="row" data-ref="${id}"><span class="circ" style="--c:${colorOf(id)}" ${S.edit ? `data-col="${id}" role="button" aria-label="Change colour"` : ''}></span><button class="lbl" data-a="open" data-ref="${id}" style="text-align:left">${esc(I(id).name)}<span class="sub">${esc([blk ? G(blk).name : '', whenText(I(id)), I(id).optional && (I(id).optDays || I(id).optWo) ? optText(I(id)) : ''].filter(Boolean).join(' · '))}</span></button><span class="mono" style="font-size:10px;color:var(--quiet)">Optional</span><button class="swt" role="switch" aria-checked="${!!I(id).optional}" data-a="slotopt" data-ref="${id}" aria-label="${esc(tnm(id))} is optional"></button>${S.edit ? `<button class="rm" data-a="slotrm" data-ref="${id}" aria-label="Remove ${esc(tnm(id))}">${icon('x', 14)}</button>` : ''}</div>`; };
@@ -1353,7 +1355,7 @@ const swRow = (cur, act, extra = '') => `<div class="sw">${extra}${PAL.map(([n, 
 // a step's own options in the routine sheet: optional, which days it's part of the routine, its tags (2026-11-11)
 // Tasks that stay after a tick (done once already) can be linked too; hobby project tasks can't (the owner, 2026-11-25)
 function partCands(s) { const self = s.ref;
-  return Object.keys(M.items).filter((k) => k !== self && (I(k).type === 'checkin' || (I(k).type === 'task' && !I(k).part && !I(k).brk && !(!repeatable(I(k)) && !I(k).persist && everDone(k)) && !placements(k).some((p) => G(p) && G(p).style === 'project')))); }
+  return Object.keys(M.items).filter(notHob()).filter((k) => k !== self && (I(k).type === 'checkin' || (I(k).type === 'task' && !I(k).part && !I(k).brk && !(!repeatable(I(k)) && !I(k).persist && everDone(k)) && !placements(k).some((p) => G(p) && G(p).style === 'project')))); }
 // picked in the shared picker (2026-11-26): tapping one adds it as a step, tapping it again takes it off
 function partPick(s) { return partCands(s).length ? pickBtn('partpick', 'Add one of my items') : ''; }
 function partPickOpen() { capture(); const s = S.sheet; if (!s) return;
@@ -1409,8 +1411,6 @@ function sheetBody() {
   if (s.kind === 'pick') return pickUI(s);
   if (s.kind === 'remove') { const pl = placements(s.ref);
     return `<p class="note" style="font-size:14px">“${inm(s.ref)}” is in ${pl.length} places: ${pl.map((p) => esc(placeName(p))).join(', ')}. It is one item, so its history is shared.</p><div class="btns"><button class="btn" data-a="rmhere">Remove from here</button><button class="btn danger" data-a="rmall">Delete everywhere</button></div>`; }
-  if (s.kind === 'hyper') { const pk = hval(T0, 'pt:' + s.ref) || []; const c = hcolor(s.ref); const chip = ([h, l]) => `<button class="hchip" data-a="hpart" data-ref="${s.ref}" data-v="${esc(h)}" aria-pressed="${pk.includes(h)}" style="${pk.includes(h) ? `background:${pale(c)};border-color:${c}` : ''}">${esc(l)}</button>`; const HB = hyperHobs(s.ref), DT = (I(s.ref).parts || []).map((w) => [w, w]); const hobOn = HB.some(([h]) => pk.includes(h));
-      return `<p class="note" style="font-size:14px">Which hobbies?</p><div class="chips">${HB.map(chip).join('')}</div><div class="btns" style="margin-top:16px"><button class="btn dark" data-a="hyperdone" ${hobOn || !HB.length ? '' : 'disabled'}>Done</button></div>`; }
   if (false) { return `<div class="chips">${partOpts(s.ref).map(([h, l]) => `<button class="hchip" data-a="hpart" data-ref="${s.ref}" data-v="${esc(h)}" aria-pressed="${pk.includes(h)}" style="${pk.includes(h) ? `background:${pale(c)};border-color:${c}` : ''}">${esc(l)}</button>`).join('')}</div><div class="btns" style="margin-top:16px"><button class="btn dark" data-a="hyperdone" ${pk.length ? '' : 'disabled'}>Done</button></div>`; }
   if (s.kind === 'two') { const h = halfOf(s.ref); const sd = h ? halfDay(h) : T0; const days = []; for (let x = sd; x < T0 && days.length < 14; x = addDays(x, 1)) days.push(x);
     // started on an earlier day: I can say which day I did part two
@@ -1454,7 +1454,7 @@ function sheetBody() {
     const today = dayList(T0).flatMap((x) => x.items).filter((id) => I(id) && !['checkin', 'appt', 'slot'].includes(I(id).type));
     const tile = (a, ic, l, extra = '') => capTile(l, ic, `data-a="${a}" ${extra}`);
     let h = `<input class="inp" id="addq" placeholder="Search anything to tick" value="${esc(s.q || '')}" autocomplete="off" enterkeyhint="search">`;
-    if (q) { const TT = ['task', 'routine', 'step', 'tracker']; const hits = Object.keys(M.items).filter((id) => TT.includes(I(id).type) && (I(id).name || '').toLowerCase().includes(q) && (I(id).type !== 'step' || placements(id).length) && !I(id).arch)
+    if (q) { const TT = ['task', 'routine', 'step', 'tracker']; const hits = Object.keys(M.items).filter(notHob()).filter((id) => TT.includes(I(id).type) && (I(id).name || '').toLowerCase().includes(q) && (I(id).type !== 'step' || placements(id).length) && !I(id).arch)
         .sort((a, b) => (I(a).name.toLowerCase().startsWith(q) ? 0 : 1) - (I(b).name.toLowerCase().startsWith(q) ? 0 : 1)).slice(0, 14);
       const where = (id) => { const g = placements(id).map((x) => G(x) || I(x)).find(Boolean); return g ? g.name : ''; };
       const ctl = (id) => { const it = I(id); if (it.type !== 'tracker') { const on = isDone(id, T0); return `<button class="atick${on ? ' on' : ''}" data-a="addtick" data-ref="${id}" aria-pressed="${on}" aria-label="${on ? 'Untick' : 'Tick'} ${esc(tnm(it))}" style="--c:${colorOf(id)}">${on ? icon('check', 16, 2.4) : ''}</button>`; }
@@ -1512,6 +1512,8 @@ const durIn = (D) => `<input class="inp durin" id="ddur" list="durlist" value="$
 const estIn = (D) => `<input class="inp estin" id="dest" value="${D.est ? estHM(D.est) : ''}" placeholder="0h 0m" aria-label="Estimate, in hours and minutes" autocomplete="off">`;
 // Day block is a button in the Time and length row; it opens a small pop-up of the blocks (2026-11-06)
 const isHobAct = (s) => !!s.hobact || !!(s.ref && hobIds().some((h) => G(h).kids.includes(s.ref)));
+// a hobby item's editor is just its name (and details for an activity): nothing to plan or track (2026-12-14)
+const isHobSheet = (s) => isHobAct(s) || !!s.hobtask || !!(s.ref && typeof isHobItem === 'function' && isHobItem(s.ref));
 const blkBtn = (s) => { if ((!s.block || !G(s.block)) && !isHobAct(s)) s.block = isStudyItem(s, s.draft) ? studyBlock() : eveBlock(); const g = s.block && G(s.block); return `<button class="blkbtn ${g ? '' : 'off'}" data-a="dblkopen" aria-label="Day block: ${esc(g ? g.name : 'not on Today')}" title="${esc(g ? g.name : 'Not on Today')}">${esc(g ? g.name : 'No block')}</button>`; };
 // ARCHIVE in the ⋯ menu (2026-11-06): old things that aren't done tasks leave their pages and wait here.
 // Past one-off appointments and archived conditions so far; more sections join as the app grows.
@@ -1546,6 +1548,7 @@ function itemSheet(s) {
   if (s.quick) return `<div class="qhead"><p class="note">${esc(D.name)}</p>${isStudyItem(s, D) ? estIn(D) : ''}</div>` + schedUI(s, D) + (isPrep(s) ? subField(s) : '') + (s.ref && I(s.ref) && !s.isNew ? whenDidI() : '') + `<div class="btns"><button class="btn" data-a="dmore">More settings</button></div>`;
   let h = `<div class="fld"><span class="mono">Name</span>${D.type !== 'appt' && D.type !== 'checkin' && D.type !== 'step' && (D.est != null || isStudyItem(s, D)) ? `<div class="inrow"><input class="inp" id="dname" value="${esc(D.name)}" ${s.isNew ? 'data-autofocus' : ''}>${estIn(D)}</div>` : `<input class="inp" id="dname" value="${esc(D.name)}" ${s.isNew ? 'data-autofocus' : ''}>`}</div>`;
   if (isHobAct(s) || isHomeSheet(s) || (s.ref && I(s.ref) && I(s.ref).wo)) h += `<div class="fld"><span class="mono">Details</span><input class="inp" id="dextra" value="${esc(D.extra || '')}" maxlength="40"></div>`; // small grey caps beside the name (the owner, 2026-11-12)
+  if (isHobSheet(s)) return h + (s.isNew ? '' : `<div class="btns"><button class="btn danger" data-a="ddelete">Delete</button></div>`);
   if (D.type === 'appt') {
     h += `<div class="fld"><span class="mono">When</span><input class="inp" type="date" id="ddate" value="${D.date || T0}"><div class="inrow" style="margin-top:8px;align-items:center"><input class="inp" type="time" id="dtime" value="${D.time || ''}" aria-label="From" style="flex:1;min-width:0"><span class="mono" aria-hidden="true">–</span><input class="inp" type="time" id="dend" value="${apEnd(D)}" aria-label="Until" style="flex:1;min-width:0"></div></div>
       ${freqUI(s, D)}
@@ -1645,7 +1648,8 @@ function capture() { const s = S.sheet; if (!s || s.kind !== 'item') return; con
   document.querySelectorAll('[data-step]').forEach((el) => { s.steps[+el.dataset.step].name = el.value; });
 }
 function openItem(id) { const it = I(id); if (!it) return; if (it.type === 'step') { const r = placements(id)[0]; if (r) id = r.slice(2); } if (it.part && I(it.part)) id = it.part;
-  const x = I(id); openSheet({ kind: 'item', ref: id, title: x.type === 'appt' ? 'Plan' : x.type === 'routine' ? 'Routine' : x.type === 'checkin' ? 'Check-in' : x.type === 'slot' ? 'Generic item' : 'Task', draft: JSON.parse(JSON.stringify(x)), block: placements(id).find((p) => G(p) && G(p).style === 'dayblock') || (vHomed({ ref: id }) ? '' : blockOfItem(id)), cat: catOf(id), parts: (x.parts || []).filter(I).map((p) => Object.assign({ id: p, date: (I(p).when || {}).date, min: I(p).dur || 30 }, I(p).time ? { time: I(p).time } : {})), steps: (x.steps || []).filter(I).map((s) => { const o = pOpt(id, s); return { id: s, name: I(s).name, link: isLinkPart(s), optional: !!o.optional, only: o.only || '', days: (o.days || []).slice(), tags: (I(s).tags || []).slice() }; }) }); }
+  const x = I(id); const hob = typeof isHobItem === 'function' && isHobItem(id); // hobby items never get a day block (2026-12-14)
+  openSheet({ kind: 'item', ref: id, title: hob ? (hobIds().some((h) => G(h).kids.includes(id)) ? 'Activity' : 'Task') : x.type === 'appt' ? 'Plan' : x.type === 'routine' ? 'Routine' : x.type === 'checkin' ? 'Check-in' : x.type === 'slot' ? 'Generic item' : 'Task', draft: JSON.parse(JSON.stringify(x)), block: hob ? null : placements(id).find((p) => G(p) && G(p).style === 'dayblock') || (vHomed({ ref: id }) ? '' : blockOfItem(id)), cat: catOf(id), parts: (x.parts || []).filter(I).map((p) => Object.assign({ id: p, date: (I(p).when || {}).date, min: I(p).dur || 30 }, I(p).time ? { time: I(p).time } : {})), steps: (x.steps || []).filter(I).map((s) => { const o = pOpt(id, s); return { id: s, name: I(s).name, link: isLinkPart(s), optional: !!o.optional, only: o.only || '', days: (o.days || []).slice(), tags: (I(s).tags || []).slice() }; }) }); }
 function newItem(mode, block) {
   // Breaks (2026-11-11): a named stretch of a day block, like Lunch. It takes up time but there's nothing to tick.
   if (mode === 'break') { openSheet({ kind: 'item', isNew: true, title: 'New break', draft: { name: '', brk: true, type: 'task', when: { mode: 'days', days: [0, 1, 2, 3, 4, 5, 6], n: 1, date: T0 }, made: T0, dur: 15, tags: [] }, block: block || blockIds()[0], steps: [] }); return; }
@@ -1706,7 +1710,7 @@ document.addEventListener('click', (e) => {
   if (t.closest('#menubtn')) { S.menu = !S.menu; renderLayer(); return; }
   if (t.closest('#donebtn')) { S.edit = false; render(); return; }
   if (t.closest('#plusbtn')) { openSheet({ kind: 'add', title: 'Capture', capEdit: !!S.edit }); return; }
-  const ar = t.closest('[data-area]'); if (ar) { const a = ar.dataset.area; if (S.insOn || S.area !== a || M.areas[a].nav === 'verdict' || a === 'notebook') { S.nbView = 'home'; S.jFrom = null; S.supPrev = null; S.jNewTags = null; S.insOn = false; S.insDrop = false; S.area = a; S.page = M.areas[a].pages[0] || null; S.room = null; S.subj = null; S.pick = null; S.stv = null; S.vdrop = false; S.fromSlot = null; render(); $('#main').scrollTop = 0; } return; }
+  const ar = t.closest('[data-area]'); if (ar) { const a = ar.dataset.area; if (S.insOn || S.area !== a || M.areas[a].nav === 'verdict' || a === 'notebook') { S.nbView = 'home'; S.jFrom = null; S.supPrev = null; S.ciBack = null; S.jNewChest = false; S.jNewTags = null; S.insOn = false; S.insDrop = false; S.area = a; S.page = M.areas[a].pages[0] || null; S.room = null; S.subj = null; S.pick = null; S.stv = null; S.vdrop = false; S.fromSlot = null; render(); $('#main').scrollTop = 0; } return; }
   const pg = t.closest('[data-page]'); if (pg) { S.page = pg.dataset.page; if (S.page === 'insight') S.ins = 'home'; S.insDrop = false; render(); $('#main').scrollTop = 0; return; }
   const a = t.closest('[data-a]'); if (!a) return;
   if ((a.classList.contains('scrim') || a.classList.contains('askwrap')) && t !== a) return;
@@ -2528,14 +2532,24 @@ function trackRows(ids, d, c, row, plus) {
 }
 // a symptom's details as chips, shown once it has an answer: on Health and in the check-in (2026-11-12)
 // Hyperfocus offers my hobbies and then any details I added to it myself (2026-11-12); the sheet shows hobbies and my details in one chip row, and so does the symptom row
-const hyperHobs = (id) => isHyper(id) && typeof hobIds === 'function' ? hobIds().map((h) => [h, G(h).name]) : [];
-function partOpts(id) { return hyperHobs(id).concat((I(id).parts || []).map((w) => [w, w])); }
+// Hyperfocus (2026-12-14): what it was is picked from everything in Hobbies, activities and projects, in the shared search picker
+// grouped by hobby tab (like the exercises); several can be picked. Picks are kept with the day's details ('pt:' + id).
+const hyperName = (w) => I(w) ? I(w).name : G(w) ? G(w).name : w;
+function hyperRows(id) { const pk = hval(T0, 'pt:' + id) || []; if (typeof hobIds !== 'function') return [];
+  return hobIds().flatMap((h) => { const g = G(h); const row = (k, name, sub) => ({ k, name, html: esc(name), sub, area: g.name, c: g.color, on: pk.includes(k) });
+    return hobActs(h).map((k) => row(k, I(k).name || '', I(k).extra || '')).concat(hobProjs(h).filter((p) => !G(p).done).map((p) => row(p, G(p).name || '', G(p).hold ? 'Project · on hold' : 'Project'))); }); }
+function hyperPick(id) { openPick({ title: 'Hyperfocus', ph: 'Search my hobbies', order: 'given', keep: true, rows: () => hyperRows(id),
+  pick: (w) => { const k = 'pt:' + id; change(() => { const A = (hval(T0, k) || []).slice(); const i = A.indexOf(w); if (i >= 0) A.splice(i, 1); else A.push(w); if (A.length) L(T0)[k] = A; else delete L(T0)[k]; }); } }); }
+function partOpts(id) { return (I(id).parts || []).map((w) => [w, w]); }
 // Hyperfocus: my own details (stuck, numb) sit on the same line as its name; the hobbies stay below (2026-11-12)
 function pchip(id, pk, c, [w, l]) { return `<button class="hchip" data-a="hpart" data-ref="${id}" data-v="${esc(w)}" aria-pressed="${pk.includes(w)}" style="${pk.includes(w) ? `background:${pale(c)};border-color:${c}` : ''}">${esc(l)}</button>`; }
 function hyperDetHead(id, d, c) { if (!isHyper(id) || S.edit) return ''; const DT = (I(id).parts || []).map((w) => [w, w]); const hv = hval(d, id); const pk = hval(d, 'pt:' + id) || [];
   return DT.length && typeof hv === 'number' && hv > 0 ? `<div class="chips hdet">${DT.map((x) => pchip(id, pk, c, x)).join('')}</div>` : ''; }
-function partDet(id, d, c) { const P = isHyper(id) ? hyperHobs(id) : partOpts(id); const hv = hval(d, id); const pk = hval(d, 'pt:' + id) || [];
+function partDet(id, d, c) { if (isHyper(id)) return hyperDet(id, d, c); const P = partOpts(id); const hv = hval(d, id); const pk = hval(d, 'pt:' + id) || [];
   return P.length && !S.edit && typeof hv === 'number' && hv > 0 ? `<div class="chips tparts">${P.map(([w, l]) => `<button class="hchip" data-a="hpart" data-ref="${id}" data-v="${esc(w)}" aria-pressed="${pk.includes(w)}" style="${pk.includes(w) ? `background:${pale(c)};border-color:${c}` : ''}">${esc(l)}</button>`).join('')}</div>` : ''; }
+// what the hyperfocus was: my picks as filled chips (a tap takes one off) and a + chip that opens the picker
+function hyperDet(id, d, c) { const hv = hval(d, id); if (S.edit || typeof hv !== 'number' || hv <= 0) return ''; const own = I(id).parts || []; const pk = (hval(d, 'pt:' + id) || []).filter((w) => !own.includes(w));
+  return `<div class="chips tparts">${pk.map((w) => `<button class="hchip" data-a="hpart" data-ref="${id}" data-v="${esc(w)}" aria-pressed="true" aria-label="Take off ${esc(hyperName(w))}" style="background:${pale(c)};border-color:${c}">${esc(hyperName(w))}</button>`).join('')}<button class="hchip hpick" data-a="hyperpick" data-ref="${id}"><span class="plus" aria-hidden="true">+</span>${pk.length ? '' : 'What was it?'}</button></div>`; }
 function trackerRow(id, list, d, c) {
   if (!S.edit && isTags(id)) return `<div class="trow" data-ref="${id}">${answerUI(id, d, c)}</div>`;
   const P = I(id).parts || []; const hv = hval(d, id); const pk = hval(d, 'pt:' + id) || [];
@@ -2958,6 +2972,7 @@ function ciSteps(which) {
   // Training and Nutrition are always asked in the evening, also when I logged them during the day (2026-11-10)
   if (trainCats().length) steps.push({ name: 'Training', parts: [{ training: true }].concat(G('hg-aches') && kidsOf('hg-aches').length ? [{ title: G('hg-aches').name, list: 'hg-aches' }] : []) }); // with its aches and pains (2026-11-09)
   if (food) steps.push(food);
+  steps.push({ name: 'Anything on my chest?', parts: [{ chest: true }] }); // its own last page, before Good night (the owner, 2026-12-14)
   return steps;
 }
 function ciPart(p, d) {
@@ -2969,6 +2984,7 @@ function ciPart(p, d) {
   if (p.list) h += trackerList(p.list, d, G(p.list).color || '#9A9387');
   if (p.tab) h += tabBody(p.tab, d, c);
   if (p.training) h += trainCats().map((c) => `<span class="mono cisub">${esc(G(c).name)}</span><div class="list">${kidsOf(c).map((k) => I(k) && I(k).wo ? `<div class="row ciwo${isDone(k, d) ? ' dn' : ''}" data-ref="${k}"><span class="lbl">${inm(k)}</span></div>` /* workouts are only an overview here: done ones greyed (the owner, 2026-11-25) */ : itemRow(k, c, d)).join('') || '<p class="empty">No sessions yet.</p>'}</div>`).join('') || '<p class="note">No training set up yet.</p>'; // every training option (2026-11-09)
+  if (p.chest && typeof chestField === 'function') h += chestField();
   if (p.food) h += photosUI(d) + trackerList(foodGroup(), d, G(foodGroup()).color);
   return `<div class="cipart">${h}</div>`;
 }
@@ -2976,7 +2992,7 @@ function checkinSheet(s) {
   const it = I(s.ref); const which = it.which; const d = T0;
   if (!s.steps) s.steps = ciSteps(which).filter((st) => st.parts.some((p) => !p.ids || p.ids.length));
   const n = s.steps.length; const k = Math.min(s.step || 0, n - 1); const st = s.steps[k]; const last = k === n - 1;
-  const body = st ? st.parts.filter((p) => !p.ids || p.ids.length).map((p) => ciPart(p, d)).join('') : '<p class="note">This check-in asks nothing yet.</p>';
+  const body = (st ? st.parts.filter((p) => !p.ids || p.ids.length).map((p) => ciPart(p, d)).join('') : '<p class="note">This check-in asks nothing yet.</p>');
   const done = hval(d, s.ref);
   const end = which === 'morning' ? 'Good morning' : 'Good night';
   return `<div class="cibody">${body}</div><div class="cifoot">${k > 0 ? `<button class="btn" data-a="cistep" data-v="${k - 1}">Back</button>` : '<span class="btn ciph" aria-hidden="true">Back</span>'}${last ? `<button class="btn dark" data-a="cifinish" data-v="${s.ref}">${done ? 'Save' : end}</button>` : `<button class="btn dark" data-a="cistep" data-v="${k + 1}">Next</button>`}</div>
@@ -3021,10 +3037,10 @@ function tcapture() { const s = S.sheet; if (!s || s.kind !== 'tracker') return;
 // the items this one ticks with it, in its editor: chips to take off, a list to add from
 const isTrainSheet = (s) => typeof trainCats === 'function' && ((s.home && trainCats().includes(s.home)) || (s.ref && trainCats().some((c) => kidsOf(c).includes(s.ref))));
 const afterCands = (self) => { const tr = new Set(trainCats().flatMap(kidsOf));
-  return Object.keys(M.items).filter((k) => k !== self && !tr.has(k) && (I(k).type === 'task' || I(k).type === 'routine') && !I(k).part && !I(k).brk && !(!repeatable(I(k)) && everDone(k)) && placements(k).some((p) => G(p) && G(p).style === 'dayblock')); };
+  return Object.keys(M.items).filter(notHob()).filter((k) => k !== self && !tr.has(k) && (I(k).type === 'task' || I(k).type === 'routine') && !I(k).part && !I(k).brk && !(!repeatable(I(k)) && everDone(k)) && placements(k).some((p) => G(p) && G(p).style === 'dayblock')); };
 function afterField(D) { const L = (D.then || []).filter(I); const self = S.sheet && S.sheet.ref; const all = afterCands(self).filter((k) => !L.includes(k));
   return `<div class="fld"><span class="mono">Always after</span>${L.length ? `<div class="chips">${L.map((k) => `<button class="chip" data-a="afterrm" data-v="${k}" aria-label="Stop putting ${esc(tnm(k))} after it">${inm(k)} ${icon('x', 12)}</button>`).join('')}</div>` : ''}${all.length ? pickBtn('afterpick', 'Add a task') : ''}</div>`; }
-const linkCands = (self) => Object.keys(M.items).filter((k) => LINKABLE(k) && k !== self && !(I(k).type === 'task' && !repeatable(I(k)) && everDone(k)));
+const linkCands = (self) => Object.keys(M.items).filter(notHob()).filter((k) => LINKABLE(k) && k !== self && !(I(k).type === 'task' && !repeatable(I(k)) && everDone(k)));
 function linkField2(D) { const L = (D.links || []).filter(I); const self = S.sheet && S.sheet.ref; const all = linkCands(self).filter((k) => !L.includes(k));
   return `<div class="fld"><span class="mono">Also ticks</span>${L.length ? `<div class="chips">${L.map((k) => `<button class="chip" data-a="linkrm" data-v="${k}" aria-label="Stop ticking ${esc(tnm(k))}">${inm(k)} ${icon('x', 12)}</button>`).join('')}</div>` : ''}${all.length ? pickBtn('linkpick', 'Add an item') : ''}</div>`; }
 // the item or tracker editor's lists (Always after, Also ticks) fill from the shared picker; the draft changes, Save keeps it
@@ -3082,7 +3098,8 @@ function healthAction(act, a, ref, v) {
     case 'cistep': if (S.sheet && S.sheet.kind === 'checkin') { S.sheet.step = +v; S._lastSheet = null; renderLayer(); } return true;
     case 'hyperdone': { S.sheet = (S.sheet && S.sheet.back) || null; render(); return true; }
     case 'hset': { const cur = hval(T0, ref); const nv = /^\d+$/.test(v) ? +v : v; change(() => { if (cur === nv) { delete L(T0)[ref]; delete L(T0)['pt:' + ref]; } else L(T0)[ref] = nv; });
-      if (isHyper(ref) && cur !== nv && nv && partOpts(ref).length) openSheet({ kind: 'hyper', ref, title: 'Hyperfocus' }); return true; }
+      if (isHyper(ref) && cur !== nv && nv && !cur && hyperRows(ref).length) hyperPick(ref); return true; }
+    case 'hyperpick': hyperPick(ref); return true;
     case 'hpick': { change(() => { const arr = Array.isArray(hval(T0, ref)) ? hval(T0, ref).slice() : []; const i = arr.indexOf(v); if (i >= 0) arr.splice(i, 1); else arr.push(v); if (arr.length) L(T0)[ref] = arr; else delete L(T0)[ref]; }); return true; }
     case 'feel': openSheet({ kind: 'feel', title: 'How do I feel?', back: S.sheet && S.sheet.kind === 'checkin' ? S.sheet : null }); return true;
     case 'feelw': { change(() => { const ws = (M.feel[T0] || []).slice(); const i = ws.indexOf(v); if (i >= 0) ws.splice(i, 1); else ws.push(v); M.feel[T0] = ws; }); renderLayer(); return true; }
