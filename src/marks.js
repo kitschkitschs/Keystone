@@ -1,20 +1,23 @@
 // ---------- day dots (Stone, 2026-11-23) ----------
 // Every calendar marks a day with one round dot in full colour: large = the day is complete, small = not complete.
 // Five colours are set in edit mode > Calendars: normal days, bad days, training, meal plan followed and not followed.
-const DOT_COLS = [['plan', 'Normal days', 'var(--ink)'], ['bad', 'Bad days', '#94938E'], ['train', 'Training', '#6B8A66'], ['fed', 'Meal plan followed', '#6B8A66'], ['broke', 'Meal plan not followed', '#A8645A']];
+const DOT_COLS = [['plan', 'Normal days', 'var(--ink)'], ['bad', 'Bad days', '#94938E'], ['black', 'Black days, lived through', '#4B3F55'], ['train', 'Training', '#6B8A66'], ['fed', 'Meal plan followed', '#6B8A66'], ['broke', 'Meal plan not followed', '#A8645A']];
 const dotCol = (k) => ((M.settings || {}).dotCols || {})[k] || (DOT_COLS.find((x) => x[0] === k) || DOT_COLS[0])[2];
 const DOT_SM = 5, DOT_LG = 14;
+// finished days on Today and the Schedule get a star instead (the owner, 2026-12-14)
+const STAR_SVG = (n) => `<svg width="${n}" height="${n}" viewBox="0 0 24 24" aria-hidden="true" style="display:block"><path d="M12 2.6l2.8 6 6.5.7-4.9 4.4 1.4 6.4L12 16.9l-5.8 3.2 1.4-6.4L2.7 9.3l6.5-.7z" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>`;
+const dayStarHtml = (k) => `<i class="dd dstar" style="color:${dotCol(k)}">${STAR_SVG(15)}</i>`;
 const dayDotHtml = (k, big) => `<i class="dd" style="width:${big ? DOT_LG : DOT_SM}px;height:${big ? DOT_LG : DOT_SM}px;background:${dotCol(k)}"></i>`;
 
 // ---------- calendar settings (2026-11-06): one menu in edit mode for every calendar ----------
 // Each calendar picks which lines and condition lines it shows.
 const CAL_LIST = [['plan', 'Today'], ['sched', 'Schedule'], ['train', 'Training'], ['food', 'Meal plan']];
-const CAL_DOTS = [['appts', 'Plans', 'Coming days, in the category colour'], ['dl', 'Study deadlines', 'Coming days'], ['study', 'Studies', 'Days I studied, one line per subject'], ['home', 'Home', 'Chores, homemaking and cooking done, or one-offs planned'], ['tmv', 'Movement', 'Planned, not yet done'], ['two', 'Workouts', 'All workouts planned, not yet done'], ['twg', 'Workouts for the Workout item', 'Only the ones that take the generic Workout item\'s place'], ['tex', 'Expedition training', 'Planned, not yet done'], ['extras', 'Meal-plan extras', 'Days with an extra switched on']];
+const CAL_DOTS = [['appts', 'Plans', 'Coming days, in the category colour (named on Today and Schedule)'], ['dl', 'Study deadlines', 'Coming days'], ['study', 'Studies', 'Days I studied, one line per subject'], ['home', 'Home', 'Chores, homemaking and cooking done, or one-offs planned'], ['tmv', 'Movement', 'Planned, not yet done'], ['two', 'Workouts', 'All workouts planned, not yet done'], ['twg', 'Workouts for the Workout item', 'Only the ones that take the generic Workout item\'s place'], ['tex', 'Expedition training', 'Planned, not yet done'], ['extras', 'Meal-plan extras', 'Days with an extra switched on']];
 const CAL_DEF = { plan: { appts: 1, dl: 1, gen: 1, fit: 1, away: 1, twg: 1 }, sched: { appts: 1, dl: 1, away: 1, twg: 1 }, train: { tmv: 1, two: 1, tex: 1, fit: 1, away: 1 }, food: { extras: 1, away: 1 } };
 const calOn = (k, f) => { const o = ((M.settings || {}).calShow || {})[k] || {}; return f in o ? !!o[f] : !!(CAL_DEF[k] || {})[f]; };
-function calDots(k, d) { const out = [];
-  if (calOn(k, 'appts') && d > T0) [...new Set(apptsOn(d).map((id) => catOf(id)))].forEach((c) => G(c) && out.push(G(c).color));
-  if (calOn(k, 'dl') && d >= T0 && typeof deadlinesOn === 'function') deadlinesOn(d).forEach((x) => out.push(x.color));
+function calDots(k, d) { const out = []; const nm = k === 'plan' || k === 'sched'; // Today and the Schedule name their plans and deadlines instead (calNames)
+  if (calOn(k, 'appts') && d > T0 && !nm) [...new Set(apptsOn(d).map((id) => catOf(id)))].forEach((c) => G(c) && out.push(G(c).color));
+  if (calOn(k, 'dl') && d >= T0 && !nm && typeof deadlinesOn === 'function') deadlinesOn(d).forEach((x) => out.push(x.color));
   if (calOn(k, 'study') && d <= T0) subjIds().forEach((sj) => { const ks = new Set(sgroupsOf(sj).flatMap(kidsOf)); if (((M.study || {})[d] || []).some((e) => ks.has(e.id)) || [...ks].some((x) => isDone(x, d))) out.push(grpCol(sj)); });
   if (calOn(k, 'home')) { const hc = (M.areas.home || {}).color || '#EDBB3A'; const sec = [[roomIds().flatMap(kidsOf).concat(kidsOf('g-oneoff')), hc], [kidsOf('g-tend'), (G('g-tend') || {}).color || hc], [kidsOf('g-prep'), (G('g-prep') || {}).color || hc]];
     sec.forEach(([ks, col]) => { if (d <= T0 ? ks.some((x) => isDone(x, d)) : ks.some((x) => ((I(x) || {}).when || {}).mode === 'once' && I(x).when.date === d && !everDone(x))) out.push(col); }); }

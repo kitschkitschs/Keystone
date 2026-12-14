@@ -1338,6 +1338,36 @@ html.dark .feelcard.empty{background:var(--card)}html.dark .jcard .jct,html.dark
 .lkin{flex:1;min-width:0;border:0;border-bottom:1px solid var(--line2);background:none;padding:8px 2px;font:inherit;font-size:15px;color:var(--ink);outline:none}
 .bview .bopt.btab{border:0;background:none;padding:6px 2px 5px;margin-right:12px;font:500 9.5px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--quiet);border-bottom:1px solid transparent}
 .bview .bopt.btab.on{color:var(--ink);border-bottom-color:var(--ink);background:none}
+/* Calendar marks, 2026-12-14 (the owner): finished days get a star top right, unfinished days nothing; a skipped black day is a
+   solid black square; plans and deadlines show as short names under the date (two at most, then +n) */
+.day.fday .dd.dstar{left:auto;right:3px;top:3px;transform:none;border-radius:0;width:15px;height:15px;z-index:1}
+.day.fday.pc .dh{right:20px}
+.day.fday.bsk{background:var(--ink)}.wkr .day.fday.bsk .n{color:var(--paper)}
+.day.fday .pnames{position:absolute;left:4px;right:2px;top:19px;display:flex;flex-direction:column;gap:1px;pointer-events:none;z-index:1;text-align:left}
+.day.fday .pnames b{display:block;font:400 8.5px/11px var(--sans);color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:clip;border-left:2px solid var(--c);padding-left:3px}
+.day.fday .pnames i{font:400 8px/10px var(--mono);font-style:normal;color:var(--quiet);padding-left:5px}
+.wbt .bd[aria-pressed="true"]{background:var(--ink)}.wbt .bd[aria-pressed="true"]::after{display:none}
+.wbt .bd::after{border-style:dashed}
+.lbhead{display:flex;align-items:center;gap:10px;border:1px solid var(--rule);padding:10px 12px;margin-top:8px;font-size:15px}.lbhead .mono{font-size:9px}.lbsq{display:flex;gap:3px}.lbsq i{width:10px;height:10px;background:var(--ink)}
+.day.fday .pnames{top:18px}.day.fday .pnames i{position:absolute;right:-1px;top:12px;line-height:11px;background:var(--page);padding-left:2px}.day.fday .pnames.more b:nth-child(2){padding-right:12px}
+/* Meals, 2026-12-14: Normal / Light bars in hairline boxes, entries with small pictures, one Add meal sheet */
+.mbars{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.mbar{border:1px solid var(--line,var(--rule));padding:9px 10px 10px;display:flex;flex-direction:column;gap:8px;text-align:left;min-width:0}.mbar.wide{grid-column:1/-1}
+.mbl{display:flex;align-items:baseline;gap:6px;min-width:0}.mbl>span{font-size:15px;flex:none}.mbl small{margin-left:auto;font-size:8.5px;letter-spacing:.08em;color:var(--quiet);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.mbs{display:flex;gap:3px;height:5px}.mbs i{flex:1 1 0;background:color-mix(in srgb,var(--ink) 16%,transparent)}.mbs i.on{background:var(--nc)}.mbs i.ov{background:var(--danger,#A8645A)}
+.mbs i.ex{background:none;border:1.5px dotted var(--faint2)}
+.mrows{display:flex;flex-direction:column}.mrow{display:flex;align-items:center;gap:12px;min-height:50px;border-bottom:1px solid var(--rule);text-align:left;width:100%}.mrow:last-child{border-bottom:0}
+.mrn{flex:1;min-width:0;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mrs{font-size:9px;letter-spacing:.1em;color:var(--quiet);flex:none}
+.mthumb{flex:none;display:grid;place-items:center;border:1px solid var(--rule);color:var(--ink);overflow:hidden;background:transparent}.mthumb img{width:100%;height:100%;object-fit:cover;display:block}
+.fdrow{display:flex;align-items:center;gap:10px;width:100%;min-height:46px;text-align:left;margin-bottom:10px}.fdrow .tname{flex:1}.fdthumbs{display:flex;gap:4px}.fdrow .chev{color:var(--quiet)}
+.mnewrow{display:flex;align-items:center;gap:10px;width:100%;border:1px solid var(--rule);padding:14px 12px;text-align:left}.mnewrow span{font-size:15px}.mnewrow small{color:var(--quiet);font-size:12px;margin-left:-4px}
+.mtiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.mtile{border:1px solid var(--rule);display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 4px;font-size:13px;min-width:0}.mtile span:last-child{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mtile .mthumb{border:0}.mtile[aria-pressed="true"]{background:var(--ink);color:var(--paper);border-color:var(--ink)}.mtile[aria-pressed="true"] .mthumb{color:var(--paper)}
+.mrec{gap:12px}.mrec .an{flex:1}.mrec .mrs{margin-right:6px}
+.mcnt{display:flex;gap:8px}.mstep{flex:1 1 0;min-width:0;border:1px solid var(--rule);display:flex;align-items:center;justify-content:space-between;padding:4px 4px 4px 10px;font-size:14px}
+.mnewtop{display:flex;gap:12px;align-items:flex-end}.mphoto{width:92px;height:92px;flex:none;border:1px dashed var(--faint);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-size:12px;cursor:pointer;overflow:hidden}.mphoto img{width:100%;height:100%;object-fit:cover}
+.mnewtop .inp{flex:1}
+.micons{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}.micons button{aspect-ratio:1;border:1px solid var(--rule);display:grid;place-items:center;color:var(--ink)}.micons button[aria-pressed="true"]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
 </style>
 <div class="phone" id="phone">
   <header class="top"><div class="ttl" id="ttl"></div><button class="hb" id="plusbtn" aria-label="Add something"><svg width="22" height="22" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M457.31-457.31H220v-45.38h237.31V-740h45.38v237.31H740v45.38H502.69V-220h-45.38v-237.31Z"/></svg></button><button class="hb donebtn2" id="donebtn" aria-label="Done editing" hidden>Done</button><button class="hb" id="menubtn" aria-label="Menu"><svg width="22" height="22" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M225.55-443.54q-15.1 0-25.71-10.75-10.61-10.74-10.61-25.83 0-15.09 10.75-25.72 10.74-10.62 25.83-10.62 15.09 0 25.91 10.75 10.82 10.74 10.82 25.83 0 15.09-10.87 25.72-10.86 10.62-26.12 10.62Zm254.33 0q-15.09 0-25.72-10.75-10.62-10.74-10.62-25.83 0-15.09 10.75-25.72 10.74-10.62 25.83-10.62 15.09 0 25.72 10.75 10.62 10.74 10.62 25.83 0 15.09-10.75 25.72-10.74 10.62-25.83 10.62Zm254.31 0q-15.09 0-25.91-10.75-10.82-10.74-10.82-25.83 0-15.09 10.87-25.72 10.86-10.62 26.12-10.62 15.1 0 25.71 10.75 10.61 10.74 10.61 25.83 0 15.09-10.75 25.72-10.74 10.62-25.83 10.62Z"/></svg></button></header>
