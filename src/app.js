@@ -2972,6 +2972,7 @@ function ciSteps(which) {
   // Training and Nutrition are always asked in the evening, also when I logged them during the day (2026-11-10)
   if (trainCats().length) steps.push({ name: 'Training', parts: [{ training: true }].concat(G('hg-aches') && kidsOf('hg-aches').length ? [{ title: G('hg-aches').name, list: 'hg-aches' }] : []) }); // with its aches and pains (2026-11-09)
   if (food) steps.push(food);
+  steps.push({ name: 'Anything on my chest?', parts: [{ chest: true }] }); // its own last page, before Good night (the owner, 2026-12-14)
   return steps;
 }
 function ciPart(p, d) {
@@ -2983,6 +2984,7 @@ function ciPart(p, d) {
   if (p.list) h += trackerList(p.list, d, G(p.list).color || '#9A9387');
   if (p.tab) h += tabBody(p.tab, d, c);
   if (p.training) h += trainCats().map((c) => `<span class="mono cisub">${esc(G(c).name)}</span><div class="list">${kidsOf(c).map((k) => I(k) && I(k).wo ? `<div class="row ciwo${isDone(k, d) ? ' dn' : ''}" data-ref="${k}"><span class="lbl">${inm(k)}</span></div>` /* workouts are only an overview here: done ones greyed (the owner, 2026-11-25) */ : itemRow(k, c, d)).join('') || '<p class="empty">No sessions yet.</p>'}</div>`).join('') || '<p class="note">No training set up yet.</p>'; // every training option (2026-11-09)
+  if (p.chest && typeof chestField === 'function') h += chestField();
   if (p.food) h += photosUI(d) + trackerList(foodGroup(), d, G(foodGroup()).color);
   return `<div class="cipart">${h}</div>`;
 }
@@ -2990,8 +2992,7 @@ function checkinSheet(s) {
   const it = I(s.ref); const which = it.which; const d = T0;
   if (!s.steps) s.steps = ciSteps(which).filter((st) => st.parts.some((p) => !p.ids || p.ids.length));
   const n = s.steps.length; const k = Math.min(s.step || 0, n - 1); const st = s.steps[k]; const last = k === n - 1;
-  const body = (st ? st.parts.filter((p) => !p.ids || p.ids.length).map((p) => ciPart(p, d)).join('') : '<p class="note">This check-in asks nothing yet.</p>')
-    + (last && which === 'evening' && typeof chestField === 'function' ? chestField() : ''); // before Good night (the owner, 2026-12-14)
+  const body = (st ? st.parts.filter((p) => !p.ids || p.ids.length).map((p) => ciPart(p, d)).join('') : '<p class="note">This check-in asks nothing yet.</p>');
   const done = hval(d, s.ref);
   const end = which === 'morning' ? 'Good morning' : 'Good night';
   return `<div class="cibody">${body}</div><div class="cifoot">${k > 0 ? `<button class="btn" data-a="cistep" data-v="${k - 1}">Back</button>` : '<span class="btn ciph" aria-hidden="true">Back</span>'}${last ? `<button class="btn dark" data-a="cifinish" data-v="${s.ref}">${done ? 'Save' : end}</button>` : `<button class="btn dark" data-a="cistep" data-v="${k + 1}">Next</button>`}</div>

@@ -461,4 +461,4 @@ function chestOpen() { const ci = S.sheet; if (!ci) return; const P = {}; ['area
   render(); if (typeof jGrow === 'function') jGrow(); $('#main').scrollTop = 0;
   requestAnimationFrame(() => { const t = document.getElementById('jtext'); if (t) { if (typeof jLayout === 'function') jLayout(); t.focus(); if (typeof jSetCaret === 'function') jSetCaret(((jCurrent() || {}).text || '').length); } }); }
 function chestField() { const e = chestToday(); const t = e && (e.text || '').trim();
-  return `<div class="cichest"><span class="mono cisub">Anything on my chest?</span><button class="chestpg" data-a="chestopen" aria-label="${t ? 'Open what I wrote' : 'Write it down'}">${t ? `<span class="chesttx">${esc(t)}</span>` : '<span class="chestph">Write it down</span>'}</button></div>`; }
+  return `<div class="cichest"><button class="chestpg" data-a="chestopen" aria-label="${t ? 'Open what I wrote' : 'Write it down'}">${t ? `<span class="chesttx">${esc(t)}</span>` : '<span class="chestph">Write it down</span>'}</button></div>`; }
