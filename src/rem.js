@@ -60,7 +60,7 @@ function remAction(act, a, ref, v) {
     case 'remopen': if (S.sheet && S.sheet.kind === 'item') { capture(); const r = remList().find((x) => x.id === ref); if (r) openSheet({ kind: 'rem', ref, title: 'Reminder', back: S.sheet, draft: JSON.parse(JSON.stringify(r)) }); return true; }
     case 'remopen': { const r = remList().find((x) => x.id === ref); if (r) openSheet({ kind: 'rem', ref, title: 'Reminder', draft: JSON.parse(JSON.stringify(r)) }); return true; }
     // one item, picked in the shared picker (2026-11-26); Always at the top for none
-    case 'remitem': { remCapture(); const D = S.sheet.draft; const items = Object.keys(M.items).filter((k) => { const it = I(k); return it && !it.arch && (it.type === 'checkin' || it.type === 'task' || it.type === 'routine' || it.when); });
+    case 'remitem': { remCapture(); const D = S.sheet.draft; const items = Object.keys(M.items).filter(notHob()).filter((k) => { const it = I(k); return it && !it.arch && (it.type === 'checkin' || it.type === 'task' || it.type === 'routine' || it.when); });
       if (D.item && I(D.item) && !items.includes(D.item)) items.push(D.item);
       openPick({ title: 'Only if this isn’t done yet', one: true, none: 'Always', rows: () => pickItems(items, D.item ? [D.item] : []), pick: (k) => { D.item = k || ''; } }); return true; }
     case 'remrep': remCapture(); S.sheet.draft.rep = v; renderLayer(); return true;

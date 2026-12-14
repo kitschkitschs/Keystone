@@ -335,7 +335,7 @@ document.addEventListener('input', (ev) => { const fl = ev.target.closest && ev.
 document.addEventListener('selectionchange', () => { const fl = document.querySelector('.jpaper .jflow'); if (!fl || document.activeElement !== fl) return; const so = jSelOffs(); if (so) { S.jCaret = so[0]; S.jCaretEnd = so[1]; } });
 document.addEventListener('selectionchange', () => requestAnimationFrame(jSelBar));
 // the entry being written; made on first use
-function jMake() { let e = jCurrent(); if (e) return e; if (S.jNewSup && typeof supToday === 'function' && (e = supToday())) { S.jEntry = e.id; return e; } e = { id: uid('j'), d: T0, at: nowHM(), text: '', tags: [], ps: [{}] }; if (M.jPaper === 'blank') e.paper = 'blank'; if (S.jRe) e.re = S.jRe; if (S.jNewTags) e.tags = S.jNewTags.slice(); if (S.jNewSup) e.sup = true; (M.journal = M.journal || []).push(e); S.jEntry = e.id; const pa = document.querySelector('.jpaper'); if (pa && !pa.dataset.jref) { /* keeps following jCurrent */ } return e; }
+function jMake() { let e = jCurrent(); if (e) return e; if (S.jNewSup && typeof supToday === 'function' && (e = supToday())) { S.jEntry = e.id; return e; } e = { id: uid('j'), d: T0, at: nowHM(), text: '', tags: [], ps: [{}] }; if (M.jPaper === 'blank') e.paper = 'blank'; if (S.jRe) e.re = S.jRe; if (S.jNewTags) e.tags = S.jNewTags.slice(); if (S.jNewSup) e.sup = true; if (S.jNewChest) e.chest = true; (M.journal = M.journal || []).push(e); S.jEntry = e.id; const pa = document.querySelector('.jpaper'); if (pa && !pa.dataset.jref) { /* keeps following jCurrent */ } return e; }
 function jSync() { if (jComp) { jComp = false; jSyncDom(); } return jCurrent(); }
 function jAddImg(pic, r, nth) { nth = nth || 0; const e = jMake(); const PW = S.jPW || 336; const sp = S.jCaret != null ? jSpanAt(S.jCaret) : null; const row = sp ? Math.round(parseFloat(sp.style.top) / JLH) : 0; const z = Math.max(1, ...(e.imgs || []).map((q) => q.z || 1)) + 1;
   const q = Object.assign({ id: uid('ji'), w: 0.45, x: Math.min(0.5, nth * 0.1), y: (row + nth) * JLH + 4, z, r: r || 1 }, pic); (e.imgs = e.imgs || []).push(q); save(); S.jSel = q.id; S.jMenu = false; const c = S.jCaret != null ? S.jCaret : (e.text || '').length; render(); jLayout(); const fl = document.querySelector('.jflow'); if (fl) { fl.focus({ preventScroll: true }); jSetCaret(c); } }
@@ -392,7 +392,7 @@ function jListSheet() { const J = (M.journal || []).slice().sort((a, b) => (b.d 
   return J.length ? `<div class="hlist">${J.map((e) => `<div class="tg"><button class="l" data-a="jopen" data-ref="${e.id}" style="text-align:left"><span class="mono" style="font-size:10px;color:var(--quiet)">${esc(stampOf(e.d, e.at))}</span><small style="color:var(--ink);font-size:15px">${esc(jPlain(e.text).split('\n')[0].slice(0, 80))}</small></button></div>`).join('')}</div>` : '<p class="empty">Nothing written yet.</p>'; }
 function jGrow() { jLayout(); jMinis(); }
 let jT;
-function jFromBack() { S.jNewTags = null; S.jNewSup = false; if (S.supPrev) { const P = S.supPrev; S.supPrev = null; S.jFrom = null; const sc = P.scroll; delete P.scroll; Object.assign(S, P); setTimeout(() => { const mn = $('#main'); if (mn) mn.scrollTop = sc; }, 0); return; } if (S.jFrom) { S.area = S.jFrom; S.jFrom = null; S.nbView = 'home'; S.page = null; } }
+function jFromBack() { const ci = S.ciBack; S.ciBack = null; S.jNewChest = false; S.jNewTags = null; S.jNewSup = false; if (S.supPrev) { const P = S.supPrev; S.supPrev = null; S.ciBack = null; S.jNewChest = false; S.jFrom = null; const sc = P.scroll; delete P.scroll; Object.assign(S, P); if (ci) S.sheet = ci; setTimeout(() => { const mn = $('#main'); if (mn) mn.scrollTop = sc; }, 0); return; } if (S.jFrom) { S.area = S.jFrom; S.jFrom = null; S.nbView = 'home'; S.page = null; } }
 function jDropEmpty() { const e = jCurrent(); if (e && jEditable(e) && jEmpty(e)) M.journal = M.journal.filter((x) => x !== e); }
 document.addEventListener('input', (ev) => { const t = ev.target;
   // growing the page must not move where I am in a long note: the pop-up keeps its scroll position
@@ -412,8 +412,8 @@ function notebookAction(act, a, ref, v) {
     case 'ndelete': { const s = S.sheet; S.sheet = null; S.nTagOpen = false; change(() => { const L = noteList(s); const i = L.findIndex((x) => x.id === s.ref); if (i >= 0) L.splice(i, 1); }, 'Note deleted'); return true; }
     case 'nfopen': S.nFOpen = !S.nFOpen; render(); return true;
     case 'ntag': S.nTag = v; S.nFOpen = false; render(); return true;
-    case 'jnew': S.jNewTags = null; S.jNewSup = false; S.jFrom = null; S.supPrev = null; if (S.nbView === 'jpage') { jSync(); jDropEmpty(); save(); } S.jMenu = false; S.jBack = S.nbView === 'jpage' ? (S.jBack || 'home') : (S.nbView || 'home'); S.jTagOpen = false; S.jRe = null; S.jSel = null; S.jCaret = null; S.nbView = 'jpage'; S.jEntry = 'new'; render(); jGrow(); $('#main').scrollTop = 0; requestAnimationFrame(() => { const t = document.getElementById('jtext'); if (t) { jLayout(); t.focus(); jSetCaret(((jCurrent() || {}).text || '').length); } }); return true;
-    case 'jopen': S.jNewTags = null; S.jNewSup = false; S.jFrom = null; S.supPrev = null; jSync(); jDropEmpty(); S.jBack = S.nbView === 'jpage' ? (S.jBack || 'home') : (S.nbView || 'home'); S.jTagOpen = false; S.jRe = null; S.jSel = null; S.jCaret = null; S.nbView = 'jpage'; S.jEntry = ref; S.sheet = null; render(); jGrow(); $('#main').scrollTop = 0; return true;
+    case 'jnew': S.jNewTags = null; S.jNewSup = false; S.jFrom = null; S.supPrev = null; S.ciBack = null; S.jNewChest = false; if (S.nbView === 'jpage') { jSync(); jDropEmpty(); save(); } S.jMenu = false; S.jBack = S.nbView === 'jpage' ? (S.jBack || 'home') : (S.nbView || 'home'); S.jTagOpen = false; S.jRe = null; S.jSel = null; S.jCaret = null; S.nbView = 'jpage'; S.jEntry = 'new'; render(); jGrow(); $('#main').scrollTop = 0; requestAnimationFrame(() => { const t = document.getElementById('jtext'); if (t) { jLayout(); t.focus(); jSetCaret(((jCurrent() || {}).text || '').length); } }); return true;
+    case 'jopen': S.jNewTags = null; S.jNewSup = false; S.jFrom = null; S.supPrev = null; S.ciBack = null; S.jNewChest = false; jSync(); jDropEmpty(); S.jBack = S.nbView === 'jpage' ? (S.jBack || 'home') : (S.nbView || 'home'); S.jTagOpen = false; S.jRe = null; S.jSel = null; S.jCaret = null; S.nbView = 'jpage'; S.jEntry = ref; S.sheet = null; render(); jGrow(); $('#main').scrollTop = 0; return true;
     case 'jfopen': S.jFOpen = !S.jFOpen; render(); return true;
     case 'jtagf': S.jTag = v; S.jFOpen = false; render(); return true;
     case 'jtags': { S.jMenu = false; if (S.jTagOpen) { S.jTagOpen = false; render(); return true; } jMake(); jSync(); save(); S.jTagOpen = true; render(); return true; }
@@ -442,7 +442,8 @@ function notebookAction(act, a, ref, v) {
       save(); S.jTagOpen = false; S.jMenu = false; S.jTxt = false; S.jRe = null; S.jSel = null; S.nbView = S.jBack || 'home'; S.jEntry = null; jFromBack(); render(); return true; }
     // (a page opened from Studies goes back to Studies)
     case 'nbpg': S.nbPg = S.nbPg || {}; S.nbPg[ref] = Math.max(0, (S.nbPg[ref] || 0) + (+v)); render(); $('#main').scrollTop = 0; return true;
-    case 'nbgo': S.jNewTags = null; S.jNewSup = false; S.jFrom = null; S.supPrev = null; S.nbView = v; if (v === 'words') { S.wView = 'list'; S.wMenu = false; } S.nFOpen = false; render(); $('#main').scrollTop = 0; return true;
+    case 'chestopen': chestOpen(); return true;
+    case 'nbgo': S.jNewTags = null; S.jNewSup = false; S.jFrom = null; S.supPrev = null; S.ciBack = null; S.jNewChest = false; S.nbView = v; if (v === 'words') { S.wView = 'list'; S.wMenu = false; } S.nFOpen = false; render(); $('#main').scrollTop = 0; return true;
   }
   return false;
 }
@@ -450,3 +451,14 @@ function notebookAction(act, a, ref, v) {
 async function noteCopy(t, what = 'Note') { const w = what.toLowerCase(); if (!t) { flash('Nothing in the ' + w + ' to copy'); return; }
   try { await navigator.clipboard.writeText(t); return; /* no copied note, the phone shows its own (the owner, 2026-11-24) */ } catch (e) {}
   try { const ta = document.createElement('textarea'); ta.value = t; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(ta); ta.select(); const ok = document.execCommand('copy'); ta.remove(); if (!ok) flash('Could not copy the ' + w); } catch (e) { flash('Could not copy the ' + w); } }
+
+// "Anything on my chest?" on the evening check-in's last page (the owner, 2026-12-14): a full journal page, tagged Evening.
+// Closing the page lands me back on that last page of the check-in, where Good night is. One such page a day; it opens again.
+const chestToday = () => (M.journal || []).find((x) => x.d === T0 && x.chest) || null;
+function chestOpen() { const ci = S.sheet; if (!ci) return; const P = {}; ['area', 'page', 'stv', 'studyMode', 'subj', 'room', 'pick', 'proj', 'hob', 'day', 'sview', 'nbView', 'insOn', 'fromSlot', 'edit'].forEach((k) => { P[k] = S[k]; }); P.scroll = ($('#main') || {}).scrollTop || 0;
+  const e = chestToday(); S.sheet = null; S.menu = false; S.stv = null; S.jFrom = null; S.area = 'notebook'; S.insOn = false; S.edit = false; S.jBack = 'home'; S.supPrev = P; S.ciBack = ci;
+  S.jMenu = false; S.jTagOpen = false; S.jRe = null; S.jSel = null; S.jCaret = null; S.nbView = 'jpage'; S.jEntry = e ? e.id : 'new'; S.jNewTags = e ? null : ['Evening']; S.jNewSup = false; S.jNewChest = !e;
+  render(); if (typeof jGrow === 'function') jGrow(); $('#main').scrollTop = 0;
+  requestAnimationFrame(() => { const t = document.getElementById('jtext'); if (t) { if (typeof jLayout === 'function') jLayout(); t.focus(); if (typeof jSetCaret === 'function') jSetCaret(((jCurrent() || {}).text || '').length); } }); }
+function chestField() { const e = chestToday(); const t = e && (e.text || '').trim();
+  return `<div class="cichest"><span class="mono cisub">Anything on my chest?</span><button class="chestpg" data-a="chestopen" aria-label="${t ? 'Open what I wrote' : 'Write it down'}">${t ? `<span class="chesttx">${esc(t)}</span>` : '<span class="chestph">Write it down</span>'}</button></div>`; }
